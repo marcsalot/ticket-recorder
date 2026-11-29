@@ -122,9 +122,10 @@ def download_audio(
     by_channel: bool = False,
     live: bool = False,
     dry_run: bool = False,
+    video: bool = False,
 ) -> Optional[Path]:
     """
-    Download or record YouTube audio as MP3.
+    Download or record YouTube audio (MP3) or video+audio (MP4).
 
     Parameters
     ----------
@@ -134,10 +135,11 @@ def download_audio(
     by_channel : Automatically create a subfolder named after the channel
     live       : If True, pass live-stream flags to yt-dlp
     dry_run    : Log what would happen but don't download anything
+    video      : If True, download best video+audio as MP4 instead of audio-only MP3
 
     Returns
     -------
-    Path of the output MP3 file, or None on dry-run / failure.
+    Path of the output file, or None on dry-run / failure.
     """
     _check_deps()
 
@@ -168,9 +170,10 @@ def download_audio(
     else:
         dest_dir = output_dir
 
+    ext        = "mp4" if video else "mp3"
     date_stamp = upload_dt.strftime("%Y-%m-%d_%H%M")
     safe_title = _safe_filename(raw_title)
-    out_name   = f"{date_stamp}_{safe_title}.mp3"
+    out_name   = f"{date_stamp}_{safe_title}.{ext}"
     out_path   = dest_dir / out_name
 
     log.info("Video title  : %s", raw_title)
@@ -185,18 +188,27 @@ def download_audio(
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     # ── Build yt-dlp command ──────────────────────────────────────────────────
-    # -x                 : extract audio only (no video downloaded)
-    # --audio-format mp3 : re-encode to MP3
-    # --audio-quality 0  : best VBR quality
-    # -o                 : output template
-    cmd = [
-        YTDLP_BIN,
-        "-x",
-        "--audio-format", "mp3",
-        "--audio-quality", "0",
-        "--no-playlist",
-        "-o", str(dest_dir / f"{date_stamp}_{safe_title}.%(ext)s"),
-    ]
+    if video:
+        # Download best video+audio, merge into MP4
+        cmd = [
+            YTDLP_BIN,
+            "-f", "bestvideo+bestaudio/best",
+            "--merge-output-format", "mp4",
+            "--no-playlist",
+            "-o", str(dest_dir / f"{date_stamp}_{safe_title}.%(ext)s"),
+        ]
+    else:
+        # -x                 : extract audio only (no video downloaded)
+        # --audio-format mp3 : re-encode to MP3
+        # --audio-quality 0  : best VBR quality
+        cmd = [
+            YTDLP_BIN,
+            "-x",
+            "--audio-format", "mp3",
+            "--audio-quality", "0",
+            "--no-playlist",
+            "-o", str(dest_dir / f"{date_stamp}_{safe_title}.%(ext)s"),
+        ]
 
     if live:
         # For live streams, yt-dlp should keep downloading until the stream ends
@@ -228,7 +240,7 @@ def download_audio(
         return out_path
     else:
         # yt-dlp may produce a slightly different filename; find it
-        candidates = sorted(dest_dir.glob(f"{date_stamp}_{safe_title}*.mp3"))
+        candidates = sorted(dest_dir.glob(f"{date_stamp}_{safe_title}*.{ext}"))
         if candidates:
             actual = candidates[0]
             size_mb = actual.stat().st_size / 1_048_576
@@ -281,6 +293,11 @@ def main() -> None:
         action="store_true",
         help="Fetch metadata and log the plan; do not download",
     )
+    parser.add_argument(
+        "--video",
+        action="store_true",
+        help="Download best video+audio as MP4 instead of audio-only MP3",
+    )
     args = parser.parse_args()
 
     download_audio(
@@ -290,6 +307,7 @@ def main() -> None:
         by_channel=args.by_channel,
         live=args.live,
         dry_run=args.dry_run,
+        video=args.video,
     )
 
 
