@@ -264,6 +264,161 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
 ]
 
 
+# ── Speaker diarization + identification ─────────────────────────────────────
+
+PROFILES_FILE = Path(__file__).parent / "voice_profiles.json"
+ID_THRESHOLD  = 0.45   # cosine similarity; below this → "Unknown" (self-sim=1.0, next-best ~0.44)
+
+
+def load_voice_profiles() -> dict:
+    if not PROFILES_FILE.exists():
+        return {}
+    return json.loads(PROFILES_FILE.read_text())
+
+
+def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
+    """
+    Run pyannote diarization, then match each speaker against voice_profiles.json.
+    Returns:
+      speaker_turns: [{start, end, speaker_id, speaker_name}]
+      mapping:       {speaker_id: speaker_name}
+    """
+    import warnings, torch, torchaudio, numpy as np
+    warnings.filterwarnings("ignore")
+
+    profiles = load_voice_profiles()
+    if not profiles:
+        print("  No voice profiles — skipping speaker ID (run voice_enroll.py first)", flush=True)
+        return [], {}
+
+    _orig = torch.load
+    torch.load = lambda *a, **kw: _orig(*a, **{**kw, "weights_only": False})
+
+    HF_TOKEN = os.environ.get("HF_TOKEN", "")
+    from pyannote.audio import Pipeline
+    device = torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
+    pipeline = Pipeline.from_pretrained("pyannote/speaker-diarization-3.1", use_auth_token=HF_TOKEN)
+    pipeline.to(device)
+    embedding_model = pipeline._embedding
+
+    print(f"  Diarizing on {device}…", flush=True)
+    t0 = time.time()
+    diarization = pipeline(str(mp3_path), min_speakers=2, max_speakers=5)
+    print(f"  Diarization done in {time.time()-t0:.0f}s", flush=True)
+
+    # Collect audio segments per speaker to build representative embeddings
+    waveform, sr = torchaudio.load(str(mp3_path))
+    if waveform.shape[0] > 1:
+        waveform = waveform.mean(dim=0, keepdim=True)
+    if sr != 16000:
+        waveform = torchaudio.transforms.Resample(sr, 16000)(waveform)
+    sr = 16000
+
+    speaker_embeddings: dict[str, list] = {}
+    speaker_turns: list[dict] = []
+
+    for turn, _, spk in diarization.itertracks(yield_label=True):
+        speaker_turns.append({"start": round(turn.start, 2), "end": round(turn.end, 2), "speaker_id": spk})
+        # Collect up to 5 segments per speaker for embedding averaging
+        if spk not in speaker_embeddings:
+            speaker_embeddings[spk] = []
+        if len(speaker_embeddings[spk]) < 5:
+            s = int(turn.start * sr)
+            e = int(turn.end * sr)
+            seg = waveform[:, s:e]
+            # Need at least 1 second of audio for a meaningful embedding
+            if seg.shape[1] >= sr:
+                speaker_embeddings[spk].append(seg)
+
+    # Build per-speaker averaged embedding
+    def embed_segments(segs):
+        embs = []
+        for seg in segs:
+            try:
+                inp = seg.to(device).unsqueeze(0)  # (1, 1, N)
+                with torch.no_grad():
+                    e = embedding_model(inp)
+                # e is numpy (1, 256) or torch tensor
+                arr = e.flatten() if isinstance(e, np.ndarray) else e.cpu().numpy().flatten()
+                arr = arr / (np.linalg.norm(arr) + 1e-9)
+                embs.append(arr)
+            except Exception as ex:
+                print(f"    embed error: {ex}", flush=True)
+        if not embs:
+            return None
+        avg = np.mean(embs, axis=0)
+        return avg / (np.linalg.norm(avg) + 1e-9)
+
+    # Match each speaker against profiles using cosine similarity
+    def cosine(a, b):
+        return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9))
+
+    profile_vecs = {name: np.array(data["embedding"]) for name, data in profiles.items()}
+    mapping: dict[str, str] = {}
+
+    for spk, segs in speaker_embeddings.items():
+        emb = embed_segments(segs)
+        if emb is None:
+            mapping[spk] = "Unknown"
+            continue
+        best_name, best_sim = "Unknown", ID_THRESHOLD
+        for name, vec in profile_vecs.items():
+            sim = cosine(emb, vec)
+            if sim > best_sim:
+                best_name, best_sim = name, sim
+        mapping[spk] = best_name
+        print(f"  {spk} → {best_name} (similarity {best_sim:.2f})", flush=True)
+
+    # Apply names to turns
+    for t in speaker_turns:
+        t["speaker_name"] = mapping.get(t["speaker_id"], "Unknown")
+
+    return speaker_turns, mapping
+
+
+def speaker_at(t: float, turns: list[dict]) -> str:
+    """Return the speaker name at timestamp t, or empty string."""
+    for turn in turns:
+        if turn["start"] <= t <= turn["end"]:
+            return turn.get("speaker_name", "")
+    return ""
+
+
+def save_labeled_transcript(mp3_path: Path, segments: list[dict], speaker_turns: list[dict]) -> Path:
+    """Save .txt with speaker labels and .vtt WebVTT file."""
+    txt_lines = []
+    vtt_lines = ["WEBVTT", ""]
+    last_speaker = ""
+
+    def ts(secs: float) -> str:
+        h = int(secs // 3600)
+        m = int((secs % 3600) // 60)
+        s = secs % 60
+        return f"{h:02d}:{m:02d}:{s:06.3f}"
+
+    for seg in segments:
+        spk = speaker_at(seg["start"], speaker_turns) if speaker_turns else ""
+        label = f"{spk}: " if spk else ""
+        # TXT — group consecutive same-speaker lines
+        if spk and spk != last_speaker:
+            txt_lines.append(f"\n[{seg['start']}s] {spk}:")
+            last_speaker = spk
+        elif not spk:
+            last_speaker = ""
+        txt_lines.append(f"  {seg['text']}")
+        # VTT
+        vtt_lines.append(f"{ts(seg['start'])} --> {ts(seg['end'])}")
+        vtt_lines.append(f"<v {spk}>{seg['text']}" if spk else seg["text"])
+        vtt_lines.append("")
+
+    txt_out = mp3_path.with_suffix(".txt")
+    vtt_out = mp3_path.with_suffix(".vtt")
+    txt_out.write_text("\n".join(txt_lines))
+    vtt_out.write_text("\n".join(vtt_lines))
+    print(f"  Saved: {txt_out.name}, {vtt_out.name}", flush=True)
+    return txt_out
+
+
 # ── Auto-tag from transcript ──────────────────────────────────────────────────
 
 def extract_tags_from_transcript(transcript: str, existing_tags: list[str]) -> list[str]:
@@ -313,6 +468,7 @@ def main():
     ap.add_argument("--dry-run", "-n", action="store_true", help="Don't write anything")
     ap.add_argument("--no-transistor", action="store_true", help="Skip Transistor patching")
     ap.add_argument("--no-summary", action="store_true", help="Skip Claude summarization")
+    ap.add_argument("--no-diarize", action="store_true", help="Skip speaker diarization")
     args = ap.parse_args()
 
     mp3 = args.mp3.expanduser().resolve()
@@ -324,11 +480,19 @@ def main():
     # 1. Transcribe
     plain, segments = transcribe(mp3, args.model)
 
-    # 2. Save transcript
-    if not args.dry_run:
-        save_transcript(mp3, segments)
+    # 2. Diarize + identify speakers
+    speaker_turns: list[dict] = []
+    if not args.no_diarize:
+        print("\n── Identifying speakers ──", flush=True)
+        speaker_turns, mapping = diarize_and_identify(mp3)
+        if mapping:
+            print(f"  Speaker map: {mapping}", flush=True)
 
-    # 3. Find Transistor episode
+    # 3. Save labeled transcript
+    if not args.dry_run:
+        save_labeled_transcript(mp3, segments, speaker_turns)
+
+    # 4. Find Transistor episode
     ep = None
     existing_tags: list[str] = []
     if not args.no_transistor and TRANSISTOR_KEY:
@@ -346,19 +510,19 @@ def main():
         else:
             print("  No matching Transistor episode found — use --episode-id to specify", flush=True)
 
-    # 4. Extract tags from transcript
+    # 5. Extract tags from transcript
     transcript_tags = extract_tags_from_transcript(plain, existing_tags)
     if transcript_tags:
         print(f"  Tags from transcript: {transcript_tags}", flush=True)
 
-    # 5. Summarize
+    # 6. Summarize
     description, llm_confirmed, llm_suggestions = "", [], []
     if not args.no_summary:
         description, llm_confirmed, llm_suggestions = summarize_with_claude(plain, existing_tags + transcript_tags)
 
     all_new_tags = list(dict.fromkeys(transcript_tags + llm_confirmed))  # dedup; suggestions NOT included
 
-    # 6. Patch Transistor
+    # 7. Patch Transistor
     if ep and not args.no_transistor:
         patch_transistor(ep["id"], description, all_new_tags, existing_tags, args.dry_run)
     elif all_new_tags or description:
