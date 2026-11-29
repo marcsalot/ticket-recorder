@@ -744,6 +744,7 @@ def select_file_interactive(files: list[Path]) -> Path:
 
 _FNAME_RE         = re.compile(r"^(\d{4}-\d{2}-\d{2})_\d{4}_(.+)$")   # VPS recorder: YYYY-MM-DD_HHMM_Show
 _ARCHIVE_DATE_RE  = re.compile(r"\s+(\d{4})(\d{2})(\d{2})\s*$")           # trailing YYYYMMDD
+_ARCHIVE_DATE_MID_RE = re.compile(r"\s+(\d{4})(\d{2})(\d{2})\s+(.+)$")    # YYYYMMDD + subtitle suffix
 _DATED_PREFIX_RE  = re.compile(r"^(\d{4}-\d{2}-\d{2})_(.+)$")             # YYYY-MM-DD_ prefix (no time)
 
 
@@ -761,9 +762,10 @@ def parse_archive_filename(path: Path) -> tuple[str, str, Optional[datetime], bo
     """
     Parse a Dropbox archive filename.  Returns (segment_name, show_folder, date_obj, title_complete).
 
-    Handles two formats:
-      1. 'Segment Name 20260520.mp3'      — trailing YYYYMMDD; title = 'Segment - Folder M.D.YYYY'
-      2. 'YYYY-MM-DD_Full Title.mp3'      — date prefix, no time; title = 'Full Title' as-is
+    Handles three formats:
+      1. 'Segment Name 20260520.mp3'              — trailing YYYYMMDD; title = 'Segment - Folder M.D.YYYY'
+      2. 'Segment Name 20260520 Subtitle.mp3'     — YYYYMMDD + subtitle; title = 'Segment: Subtitle - Folder M.D.YYYY'
+      3. 'YYYY-MM-DD_Full Title.mp3'              — date prefix, no time; title = 'Full Title' as-is
 
     title_complete=True means segment_name is already the full title; don't append folder/date.
     """
@@ -776,12 +778,27 @@ def parse_archive_filename(path: Path) -> tuple[str, str, Optional[datetime], bo
     except ValueError:
         folder = path.parent.name
 
+    # Format 2: YYYYMMDD in middle with trailing subtitle  (e.g. 'Hardline Helpline 20261124 Ticket Reputation')
+    m_mid = _ARCHIVE_DATE_MID_RE.search(stem)
+    if m_mid:
+        name     = stem[:m_mid.start()].strip()
+        subtitle = m_mid.group(4).strip()
+        try:
+            date_obj: Optional[datetime] = datetime(
+                int(m_mid.group(1)), int(m_mid.group(2)), int(m_mid.group(3))
+            )
+        except ValueError:
+            date_obj = None
+        # Fold subtitle into name so existing title assembly appends show/date cleanly
+        segment_name = f"{name}: {subtitle}" if subtitle else name
+        return segment_name, folder, date_obj, False
+
     # Format 1: trailing YYYYMMDD  (e.g. 'Fake Jason Kidd 20260519')
     m = _ARCHIVE_DATE_RE.search(stem)
     if m:
         name = stem[:m.start()].strip()
         try:
-            date_obj: Optional[datetime] = datetime(
+            date_obj = datetime(
                 int(m.group(1)), int(m.group(2)), int(m.group(3))
             )
         except ValueError:
