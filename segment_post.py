@@ -139,6 +139,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["dawson's creek", "dawsons creek"],                   ["dawson's creek", "840 bit"],           []),
     (["7th heaven", "seventh heaven"],                      ["7th heaven", "840 bit"],               []),
     (["overqueefer"],                                       ["overqueefer", "840 bit"],              []),
+    (["ticket songs"],                                      ["ticket songs"],                         []),
     (["fun with country music"],                            ["fun with country music"],              []),
     (["grapefest", "grape fest"],                           ["grapefest"],                           []),
     (["eye on"],                                            ["eye on"],                              []),
