@@ -396,14 +396,19 @@ def save_labeled_transcript(mp3_path: Path, segments: list[dict], speaker_turns:
         s = secs % 60
         return f"{h:02d}:{m:02d}:{s:06.3f}"
 
+    def mss(secs: float) -> str:
+        m = int(secs // 60)
+        s = secs % 60
+        return f"{m}:{s:05.2f}"
+
     for seg in segments:
         spk = speaker_at(seg["start"], speaker_turns) if speaker_turns else ""
-        label = f"{spk}: " if spk else ""
         # TXT — group consecutive same-speaker lines
         if spk and spk != last_speaker:
-            txt_lines.append(f"\n[{seg['start']}s] {spk}:")
+            txt_lines.append(f"\n[{mss(seg['start'])}] {spk}:")
             last_speaker = spk
         elif not spk:
+            txt_lines.append(f"[{mss(seg['start'])}]")
             last_speaker = ""
         txt_lines.append(f"  {seg['text']}")
         # VTT
