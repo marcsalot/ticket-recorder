@@ -407,6 +407,99 @@ To add a new rule, append to `AUTO_TAG_RULES` in `segment_post.py` and commit.
 
 ---
 
+## Transcription Pipeline
+
+Transcribes a Ticket segment, identifies speakers by voice, generates a Claude summary,
+extracts tags, and patches the corresponding Transistor episode.
+
+Outputs a labeled `.txt` (timecoded, speaker names) and `.vtt` (WebVTT for Transistor) alongside the MP3.
+
+**Requirements:** `pip install faster-whisper anthropic pyannote.audio`
+
+**Credentials in `~/.segment_post_env`:**
+```
+TRANSISTOR_API_KEY=...
+ANTHROPIC_API_KEY=...     # for Claude summarization
+HF_TOKEN=...              # HuggingFace token for pyannote speaker diarization
+```
+
+### Full pipeline (transcribe + speakers + summary + patch Transistor)
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore ticket_transcribe.py '{{path/to/file.mp3}}' --episode-id {{transistor_episode_id}} --model small"
+```
+
+### Transcribe + speakers only (no Transistor)
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore ticket_transcribe.py '{{path/to/file.mp3}}' --no-transistor --no-summary --model small"
+```
+
+### Skip speaker diarization (faster, text only)
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore ticket_transcribe.py '{{path/to/file.mp3}}' --no-diarize --model small"
+```
+
+### Model sizes
+
+| Model | Speed | Quality | Use for |
+|---|---|---|---|
+| `small` | ~2 min/episode | Good | Daily segments |
+| `medium` | ~4 min/episode | Better | Vault/archival |
+| `large-v3` | ~10 min/episode | Best | Critical posts |
+
+---
+
+## Voice Enrollment
+
+Builds voice profiles for host identification. Run once — profiles are permanent.
+Profiles stored in `~/ticket-recorder/voice_profiles.json`.
+
+### Enrolled voices (13 profiles)
+
+| Host | Show | Confidence | Source |
+|---|---|---|---|
+| Bob Sturm | Hardline | 0.86 | WTDS 20261124, 2:02–2:38 |
+| Corby Davidson | Hardline | 0.87 | Birdhouse 20261118, 1:21–1:54 |
+| Dave Lane | Hardline | — | Daveland 20260803, 0:30–1:30 |
+| Kevin Landrum | Hardline | 0.53 | WTDS 20261124, 0:31–1:10 |
+| EA | Hardline | — | WTDS 20261124, 0:12–0:28 |
+| Gordon Keith | Musers | 0.91 | Odeck 20261124, 0:01–0:21 |
+| George Dunham | Musers | 0.97 | Odeck 20261124, 0:22–0:54 |
+| Craig Miller | Musers | 0.75 | Odeck 20261124, 8:43–9:04 |
+| Donovan Lewis | Invasion | 0.98 | Birdhouse 20261118, 0:30–1:21 |
+| Matt McClearin | Invasion | 0.75 | Boy Music 20261029, 0:35–1:30 |
+| Sean Bass | Sweet Spot | 0.96 | Rent Free 20261118, 0:04–1:09 |
+| Mino | Sweet Spot | 0.57 | Rent Free 20261118, 7:05–8:00 |
+| Peter Welpton | Guest | — | CQH 20261124, 0:10–0:50 |
+
+### View current profiles
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_enroll.py --list"
+```
+
+### Enroll a new host or guest
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_enroll.py --host '{{Name}}' --file '{{path/to/file.mp3}}' --start {{start_seconds}} --end {{end_seconds}}"
+```
+
+### Re-run full enrollment from defaults
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_enroll.py"
+```
+
+### Scan a file for clean speaker windows (before enrolling)
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_enroll.py --test '{{path/to/file.mp3}}'"
+```
+
+---
+
 ## Backfill Tags — Retroactive Tagging
 
 Applies current `AUTO_TAG_RULES` to all existing Transistor Archive episodes.
