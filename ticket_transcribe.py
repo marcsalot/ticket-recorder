@@ -164,7 +164,10 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 
 Your job: produce a JSON response with:
 1. description: One or two sentences max. Dry, specific, no hollow superlatives.
-   Say what actually happens — the bit, the argument, the take — with light sarcasm or understatement.
+   Say what actually HAPPENS in this specific episode — the specific bit, argument, or take.
+   Do NOT describe the segment format or recurring structure (e.g. do not say a show "opens with"
+   a named recurring segment, or that hosts "go through" birthdays/deaths/events — that's every episode).
+   Do NOT say hosts "milk" something or describe the vibe generically. Focus on the actual content.
    Do NOT list topics. Do NOT use "hilarious", "entertaining", "interesting", or any earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
