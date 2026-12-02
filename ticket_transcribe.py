@@ -66,22 +66,54 @@ def t_req(method: str, path: str, data: Optional[bytes] = None) -> dict:
 
 
 def find_transistor_episode(mp3_path: Path) -> Optional[dict]:
-    """Search Transistor for an episode matching the filename stem."""
-    stem = mp3_path.stem.lower()
-    # Try to match by title keywords from the filename
-    keywords = re.sub(r'[_\-]', ' ', stem).strip()
+    """Search Transistor for an episode matching the filename stem and date."""
+    stem = mp3_path.stem  # e.g. "Odeck 20261130"
+    stem_lower = stem.lower()
+
+    # Extract YYYYMMDD date from filename if present (e.g. "Odeck 20261130" → "2026-11-30")
+    date_match = re.search(r'(\d{4})(\d{2})(\d{2})', stem)
+    required_date: Optional[str] = None  # "YYYY-MM-DD" prefix to match against published_at
+    if date_match:
+        required_date = f"{date_match.group(1)}-{date_match.group(2)}-{date_match.group(3)}"
+
+    # Build keyword list from filename words, excluding the date digits
+    keywords_raw = re.sub(r'\d{8}', '', stem_lower)  # strip the date
+    keywords = [kw for kw in re.sub(r'[_\-]', ' ', keywords_raw).split() if len(kw) > 3]
+
+    # Also resolve filename aliases used by segment_post (odeck → observation deck)
+    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister"}
+    expanded = set(keywords)
+    for kw in keywords:
+        if kw in ALIASES:
+            expanded.update(ALIASES[kw].split())
+    keywords = list(expanded)
+
+    best: Optional[dict] = None
     page = 1
     while True:
         time.sleep(1.2)
         resp = t_req("GET", f"/episodes?show_id={TRANSISTOR_SHOW}&pagination[page]={page}&pagination[per]=50")
         for ep in resp.get("data", []):
             title = ep["attributes"].get("title", "").lower()
-            if any(kw in title for kw in keywords.split() if len(kw) > 3):
-                return ep
+            pub = ep["attributes"].get("published_at", "")  # "2026-11-30T..."
+            # Must match at least one keyword
+            if not any(kw in title for kw in keywords):
+                continue
+            # If we have a required date, prefer date-matching episodes
+            if required_date:
+                if pub.startswith(required_date):
+                    return ep  # exact date + keyword match — return immediately
+                # Keep as fallback only if no date match found yet
+                if best is None:
+                    best = ep
+            else:
+                return ep  # no date constraint — first keyword match wins
         if page >= resp.get("meta", {}).get("totalPages", 1):
             break
         page += 1
-    return None
+    if best:
+        print(f"  Warning: no date-exact match found; falling back to '{best['attributes']['title']}'", flush=True)
+    return best
 
 
 # ── Transcription ─────────────────────────────────────────────────────────────
