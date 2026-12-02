@@ -20,7 +20,7 @@ Optional (for Claude summarization):
     ANTHROPIC_API_KEY in ~/.segment_post_env
 """
 from __future__ import annotations
-import argparse, json, os, re, sys, time, urllib.parse, urllib.request
+import argparse, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 from typing import Optional
 
@@ -39,6 +39,13 @@ TRANSISTOR_KEY = os.environ.get("TRANSISTOR_API_KEY", "")
 ANTHROPIC_KEY  = os.environ.get("ANTHROPIC_API_KEY", "")
 TRANSISTOR_SHOW = "497"
 TRANSISTOR_BASE = "https://api.transistor.fm/v1"
+
+# VPS transcript hosting
+VPS_USER            = "ticket"
+VPS_HOST            = "68.183.143.199"
+VPS_SSH_KEY         = os.path.expanduser("~/.ssh/themarc-digitalocean")
+VPS_TRANSCRIPTS_DIR = "/var/www/transcripts"
+TRANSCRIPT_URL_BASE = "https://theticketarchive.net/transcripts"
 
 
 # ── Transistor helpers ────────────────────────────────────────────────────────
@@ -124,7 +131,12 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: 1-2 sentences for the podcast episode page — what happens, who's involved, notable moments
+1. description: A short summary (2-4 sentences) for the podcast episode page written in a dry, sarcastic voice.
+   Write like someone who loves the show but refuses to be earnest about it. Treat the hosts' takes as
+   self-evidently ridiculous but entertaining. Use understatement, mock gravity, and light absurdism.
+   Focus on what actually happens — who says what, what the bit is, what the argument is — but frame it
+   with wry commentary. Do NOT use phrases like "hilarious", "entertaining", "interesting", or any
+   other hollow superlatives. Do NOT summarize by just listing topics. Make it readable and specific.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
    just logged for review. Keep these to truly notable Ticket-relevant content only.
@@ -439,16 +451,88 @@ def extract_tags_from_transcript(transcript: str, existing_tags: list[str]) -> l
     return new_tags
 
 
+# ── VTT upload ───────────────────────────────────────────────────────────────
+
+def upload_vtt_to_vps(vtt_path: Path, episode_id: str) -> Optional[str]:
+    """SCP the VTT file to the VPS and return its public URL, or None on failure."""
+    remote_name = f"{episode_id}.vtt"
+    remote_dest = f"{VPS_USER}@{VPS_HOST}:{VPS_TRANSCRIPTS_DIR}/{remote_name}"
+    cmd = [
+        "scp", "-i", VPS_SSH_KEY,
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "BatchMode=yes",
+        str(vtt_path), remote_dest,
+    ]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=30)
+        url = f"{TRANSCRIPT_URL_BASE}/{remote_name}"
+        print(f"  ✓ VTT uploaded → {url}", flush=True)
+        return url
+    except Exception as e:
+        print(f"  VTT upload failed: {e}", flush=True)
+        return None
+
+
+# ── HTML formatting ──────────────────────────────────────────────────────────
+
+def summary_to_html(text: str) -> str:
+    """Wrap summary paragraphs (separated by blank lines) in <p> tags."""
+    return "\n".join(f"<p>{p.strip()}</p>" for p in text.split("\n\n") if p.strip())
+
+
+def build_transcript_html(segments: list[dict], speaker_turns: list[dict]) -> str:
+    """Convert transcript segments + speaker turns into formatted HTML paragraphs."""
+    def mss(secs: float) -> str:
+        m = int(secs // 60)
+        s = secs % 60
+        return f"{m}:{s:05.2f}"
+
+    html_parts: list[str] = []
+    last_speaker = ""
+    pending_text: list[str] = []
+    pending_time = ""
+    pending_speaker = ""
+
+    def flush() -> None:
+        if not pending_text:
+            return
+        text = " ".join(pending_text)
+        if pending_speaker:
+            label = f"<strong>[{pending_time}] {pending_speaker}:</strong> "
+        else:
+            label = f"<em>[{pending_time}]</em> "
+        html_parts.append(f"<p>{label}{text}</p>")
+
+    for seg in segments:
+        spk = speaker_at(seg["start"], speaker_turns) if speaker_turns else ""
+        if spk != last_speaker:
+            flush()
+            pending_text = [seg["text"]]
+            pending_time = mss(seg["start"])
+            pending_speaker = spk
+            last_speaker = spk
+        else:
+            pending_text.append(seg["text"])
+    flush()
+    return "\n".join(html_parts)
+
+
 # ── Transistor patcher ────────────────────────────────────────────────────────
 
 def patch_transistor(ep_id: str, description: str, new_tags: list[str],
-                     existing_tags: list[str], dry_run: bool) -> None:
+                     existing_tags: list[str], dry_run: bool,
+                     transcript_url: Optional[str] = None,
+                     transcript_text: Optional[str] = None) -> None:
     merged_tags = list(existing_tags) + [t for t in new_tags if t.lower() not in {x.lower() for x in existing_tags}]
     fields: dict = {}
     if new_tags:
         fields["episode[keywords]"] = ", ".join(merged_tags)
     if description:
         fields["episode[description]"] = description
+    if transcript_url:
+        fields["episode[transcript_url]"] = transcript_url
+    if transcript_text:
+        fields["episode[transcript_text]"] = transcript_text
     if not fields:
         print("  Nothing to patch.", flush=True)
         return
@@ -459,7 +543,8 @@ def patch_transistor(ep_id: str, description: str, new_tags: list[str],
         return
     time.sleep(1.2)
     t_req("PATCH", f"/episodes/{ep_id}", urllib.parse.urlencode(fields).encode())
-    print(f"  ✓ Patched episode {ep_id} — {len(new_tags)} new tags, description updated", flush=True)
+    transcript_note = f", transcript uploaded" if transcript_url or transcript_text else ""
+    print(f"  ✓ Patched episode {ep_id} — {len(new_tags)} new tags, description updated{transcript_note}", flush=True)
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -494,8 +579,10 @@ def main():
             print(f"  Speaker map: {mapping}", flush=True)
 
     # 3. Save labeled transcript
+    vtt_path: Optional[Path] = None
     if not args.dry_run:
         save_labeled_transcript(mp3, segments, speaker_turns)
+        vtt_path = mp3.with_suffix(".vtt")
 
     # 4. Find Transistor episode
     ep = None
@@ -527,9 +614,24 @@ def main():
 
     all_new_tags = list(dict.fromkeys(transcript_tags + llm_confirmed))  # dedup; suggestions NOT included
 
-    # 7. Patch Transistor
+    # 7. Build HTML description: summary paragraphs + <hr> + labeled transcript
+    summary_html = summary_to_html(description) if description else ""
+    transcript_html = build_transcript_html(segments, speaker_turns)
+    if summary_html and transcript_html:
+        description_html = summary_html + "\n<hr>\n" + transcript_html
+    else:
+        description_html = summary_html or transcript_html
+
+    # 8. Upload VTT and patch Transistor
+    transcript_url: Optional[str] = None
+    transcript_text: Optional[str] = None
+    if ep and vtt_path and not args.no_transistor:
+        transcript_url = upload_vtt_to_vps(vtt_path, ep["id"])
+        if vtt_path.exists():
+            transcript_text = vtt_path.read_text(encoding="utf-8")
+
     if ep and not args.no_transistor:
-        patch_transistor(ep["id"], description, all_new_tags, existing_tags, args.dry_run)
+        patch_transistor(ep["id"], description_html, all_new_tags, existing_tags, args.dry_run, transcript_url, transcript_text)
     elif all_new_tags or description:
         print(f"\n── Summary ──")
         if description:
