@@ -408,9 +408,6 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
     profile_vecs = {name: np.array(data["embedding"]) for name, data in profiles.items()}
     mapping: dict[str, str] = {}
 
-    # Winner-take-all: score every speaker, then assign names greedily by
-    # descending similarity so each host name is claimed at most once.
-    scores: list[tuple[float, str, str]] = []  # (sim, spk, name)
     for spk, segs in speaker_embeddings.items():
         emb = embed_segments(segs)
         if emb is None:
@@ -421,20 +418,8 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
             sim = cosine(emb, vec)
             if sim > best_sim:
                 best_name, best_sim = name, sim
-        if best_name != "Unknown":
-            scores.append((best_sim, spk, best_name))
-        else:
-            mapping[spk] = "Unknown"
-
-    claimed: set[str] = set()
-    for sim, spk, name in sorted(scores, reverse=True):
-        if name not in claimed:
-            mapping[spk] = name
-            claimed.add(name)
-            print(f"  {spk} → {name} (similarity {sim:.2f})", flush=True)
-        else:
-            mapping[spk] = "Unknown"
-            print(f"  {spk} → Unknown ({name} already claimed)", flush=True)
+        mapping[spk] = best_name
+        print(f"  {spk} → {best_name} (similarity {best_sim:.2f})", flush=True)
 
     for t in speaker_turns:
         t["speaker_name"] = mapping.get(t["speaker_id"], "Unknown")
