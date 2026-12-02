@@ -345,6 +345,14 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
     pipeline.to(device)
     embedding_model = pipeline._embedding
 
+    # Raise min_duration_off so tiny silence gaps don't fragment speaker turns
+    try:
+        params = pipeline.parameters(instantiated=True)
+        params["segmentation"]["min_duration_off"] = 0.5
+        pipeline.instantiate(params)
+    except Exception as e:
+        print(f"  Note: could not set segmentation params ({e})", flush=True)
+
     print(f"  Diarizing on {device}…", flush=True)
     t0 = time.time()
     diarization = pipeline(str(mp3_path), min_speakers=2, max_speakers=5)
