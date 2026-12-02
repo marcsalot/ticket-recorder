@@ -46,7 +46,11 @@ ENROLLMENT_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28)],
     # Musers hosts (best windows from scan — confirm after test)
     "Gordon Keith":     [("The Musers/Odeck 20261124.mp3",            1,  21)],
-    "George Dunham":    [("The Musers/Odeck 20261124.mp3",           22,  54)],
+    "George Dunham":    [
+        ("The Musers/Odeck 20261124.mp3",           22,  54),   # original
+        ("The Musers/Odeck 20261130.mp3",          214, 244),   # "we've seen it way too much..."
+        ("The Musers/Odeck 20261130.mp3",          482, 513),   # "that was not a good hold..."
+    ],
     "Craig Miller":     [("The Musers/Odeck 20261124.mp3",          523, 544)],
     # Invasion hosts (best windows from scan — confirm after test)
     "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81)],
