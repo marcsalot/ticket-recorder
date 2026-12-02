@@ -53,8 +53,7 @@ ENROLLMENT_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "Matt McClearin":   [("The Invasion/Birdhouse 20261118.mp3",    280, 320)],
     # Sweet Spot
     "Sean Bass":        [("The Sweet Spot/Rent Free 20261118.mp3",    4,  69)],
-    # Work in Progress
-    "Monty":            [("The Hardline/WTDS 20261130.mp3",           56, 116)],
+    # Work in Progress (Monty excluded — WTDS panel too noisy; needs clean WIP source)
     "Ham":              [("The Hardline/WTDS 20261130.mp3",           50,  58)],
     "DJ":               [("The Hardline/WTDS 20261130.mp3",          200, 240)],
 }
