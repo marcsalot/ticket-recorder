@@ -521,7 +521,6 @@ def build_transcript_html(segments: list[dict], speaker_turns: list[dict]) -> st
 
 def patch_transistor(ep_id: str, description: str, new_tags: list[str],
                      existing_tags: list[str], dry_run: bool,
-                     transcript_url: Optional[str] = None,
                      transcript_text: Optional[str] = None) -> None:
     merged_tags = list(existing_tags) + [t for t in new_tags if t.lower() not in {x.lower() for x in existing_tags}]
     fields: dict = {}
@@ -529,8 +528,6 @@ def patch_transistor(ep_id: str, description: str, new_tags: list[str],
         fields["episode[keywords]"] = ", ".join(merged_tags)
     if description:
         fields["episode[description]"] = description
-    if transcript_url:
-        fields["episode[transcript_url]"] = transcript_url
     if transcript_text:
         fields["episode[transcript_text]"] = transcript_text
     if not fields:
@@ -543,7 +540,7 @@ def patch_transistor(ep_id: str, description: str, new_tags: list[str],
         return
     time.sleep(1.2)
     t_req("PATCH", f"/episodes/{ep_id}", urllib.parse.urlencode(fields).encode())
-    transcript_note = f", transcript uploaded" if transcript_url or transcript_text else ""
+    transcript_note = ", transcript uploaded" if transcript_text else ""
     print(f"  ✓ Patched episode {ep_id} — {len(new_tags)} new tags, description updated{transcript_note}", flush=True)
 
 
@@ -623,15 +620,14 @@ def main():
         description_html = summary_html or transcript_html
 
     # 8. Upload VTT and patch Transistor
-    transcript_url: Optional[str] = None
     transcript_text: Optional[str] = None
     if ep and vtt_path and not args.no_transistor:
-        transcript_url = upload_vtt_to_vps(vtt_path, ep["id"])
+        upload_vtt_to_vps(vtt_path, ep["id"])
         if vtt_path.exists():
             transcript_text = vtt_path.read_text(encoding="utf-8")
 
     if ep and not args.no_transistor:
-        patch_transistor(ep["id"], description_html, all_new_tags, existing_tags, args.dry_run, transcript_url, transcript_text)
+        patch_transistor(ep["id"], description_html, all_new_tags, existing_tags, args.dry_run, transcript_text)
     elif all_new_tags or description:
         print(f"\n── Summary ──")
         if description:
