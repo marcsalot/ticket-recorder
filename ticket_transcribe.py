@@ -96,8 +96,9 @@ def find_transistor_episode(mp3_path: Path) -> Optional[dict]:
         for ep in resp.get("data", []):
             title = ep["attributes"].get("title", "").lower()
             pub = ep["attributes"].get("published_at", "")  # "2026-11-30T..."
-            # Must match at least one keyword
-            if not any(kw in title for kw in keywords):
+            # Must match at least one keyword (normalize hyphens for matching)
+            title_norm = title.replace("-", "")
+            if not any(kw in title_norm for kw in keywords):
                 continue
             # If we have a required date, prefer date-matching episodes
             if required_date:
