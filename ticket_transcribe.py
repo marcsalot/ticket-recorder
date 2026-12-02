@@ -478,12 +478,24 @@ def smooth_speaker_turns(turns: list[dict]) -> list[dict]:
     return turns
 
 
-def speaker_at(t: float, turns: list[dict]) -> str:
-    """Return the speaker name at timestamp t, or empty string."""
+def dominant_speaker_in(start: float, end: float, turns: list[dict]) -> str:
+    """Return the speaker with the most overlap time within [start, end].
+
+    Uses the full Whisper segment window rather than a single point, so
+    speaker changes mid-segment are resolved by majority rather than
+    whichever speaker happens to own the first millisecond.
+    """
+    if not turns:
+        return ""
+    tally: dict[str, float] = {}
     for turn in turns:
-        if turn["start"] <= t <= turn["end"]:
-            return turn.get("speaker_name", "")
-    return ""
+        overlap = min(end, turn["end"]) - max(start, turn["start"])
+        if overlap > 0:
+            spk = turn.get("speaker_name", "")
+            tally[spk] = tally.get(spk, 0.0) + overlap
+    if not tally:
+        return ""
+    return max(tally, key=lambda s: tally[s])
 
 
 def save_labeled_transcript(mp3_path: Path, segments: list[dict], speaker_turns: list[dict]) -> Path:
@@ -504,7 +516,7 @@ def save_labeled_transcript(mp3_path: Path, segments: list[dict], speaker_turns:
         return f"{m}:{s:05.2f}"
 
     for seg in segments:
-        spk = speaker_at(seg["start"], speaker_turns) if speaker_turns else ""
+        spk = dominant_speaker_in(seg["start"], seg["end"], speaker_turns) if speaker_turns else ""
         # TXT — group consecutive same-speaker lines
         if spk and spk != last_speaker:
             txt_lines.append(f"\n[{mss(seg['start'])}] {spk}:")
@@ -594,7 +606,7 @@ def build_transcript_html(segments: list[dict], speaker_turns: list[dict]) -> st
         html_parts.append(f"<p>{label}{text}</p>")
 
     for seg in segments:
-        spk = speaker_at(seg["start"], speaker_turns) if speaker_turns else ""
+        spk = dominant_speaker_in(seg["start"], seg["end"], speaker_turns) if speaker_turns else ""
         if spk != last_speaker:
             flush()
             pending_text = [seg["text"]]
