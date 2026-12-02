@@ -417,7 +417,51 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
     for t in speaker_turns:
         t["speaker_name"] = mapping.get(t["speaker_id"], "Unknown")
 
+    speaker_turns = smooth_speaker_turns(speaker_turns)
     return speaker_turns, mapping
+
+
+def smooth_speaker_turns(turns: list[dict], min_dur: float = 1.5) -> list[dict]:
+    """Remove brief diarization fragments that break up a speaker's continuous dialogue.
+
+    Pass 1 — merge adjacent same-speaker segments (pyannote often emits runs of
+             consecutive segments for the same speaker as separate entries).
+    Pass 2 — absorb any remaining short turn (<min_dur s) whose left and right
+             neighbours are the same speaker into that surrounding speaker.
+    Both passes repeat until stable.
+    """
+    def merge_adjacent(ts: list[dict]) -> list[dict]:
+        out: list[dict] = []
+        for t in ts:
+            if out and out[-1]["speaker_name"] == t["speaker_name"]:
+                out[-1]["end"] = t["end"]
+            else:
+                out.append(dict(t))
+        return out
+
+    turns = merge_adjacent(turns)
+
+    # Iteratively absorb short sandwich turns
+    for _ in range(10):  # max iterations
+        changed = False
+        new: list[dict] = []
+        for i, t in enumerate(turns):
+            dur = t["end"] - t["start"]
+            if (
+                i > 0 and i < len(turns) - 1
+                and dur < min_dur
+                and new and new[-1]["speaker_name"] == turns[i + 1]["speaker_name"]
+            ):
+                # Absorb into surrounding speaker
+                new[-1]["end"] = t["end"]
+                changed = True
+            else:
+                new.append(dict(t))
+        turns = merge_adjacent(new)
+        if not changed:
+            break
+
+    return turns
 
 
 def speaker_at(t: float, turns: list[dict]) -> str:
