@@ -611,13 +611,9 @@ def main():
 
     all_new_tags = list(dict.fromkeys(transcript_tags + llm_confirmed))  # dedup; suggestions NOT included
 
-    # 7. Build HTML description: summary paragraphs + <hr> + labeled transcript
+    # 7. Build description: summary only (transcript stored separately via transcript_text)
     summary_html = summary_to_html(description) if description else ""
-    transcript_html = build_transcript_html(segments, speaker_turns)
-    if summary_html and transcript_html:
-        description_html = summary_html + "\n<hr>\n" + transcript_html
-    else:
-        description_html = summary_html or transcript_html
+    description_html = summary_html
 
     # 8. Upload VTT and patch Transistor
     transcript_text: Optional[str] = None
