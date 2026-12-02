@@ -421,14 +421,17 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
     return speaker_turns, mapping
 
 
-def smooth_speaker_turns(turns: list[dict], min_dur: float = 1.5) -> list[dict]:
-    """Remove brief diarization fragments that break up a speaker's continuous dialogue.
+def smooth_speaker_turns(turns: list[dict]) -> list[dict]:
+    """Remove diarization glitches without swallowing real speaker turns.
 
-    Pass 1 — merge adjacent same-speaker segments (pyannote often emits runs of
-             consecutive segments for the same speaker as separate entries).
-    Pass 2 — absorb any remaining short turn (<min_dur s) whose left and right
-             neighbours are the same speaker into that surrounding speaker.
-    Both passes repeat until stable.
+    Pass 1 — merge adjacent same-speaker segments (pyannote emits these as
+             many small consecutive entries for the same speaker).
+    Pass 2 — absorb sandwiched turns that are almost certainly glitches:
+             • "Unknown" turns of any length between the same named speaker
+             • Named-speaker turns < 0.5 s between the same named speaker
+               (true boundary artifacts; real interjections are longer)
+    Named speaker turns >= 0.5 s are kept even if brief — these are real
+    back-and-forth exchanges ("yeah", "right", "I think...").
     """
     def merge_adjacent(ts: list[dict]) -> list[dict]:
         out: list[dict] = []
@@ -441,18 +444,22 @@ def smooth_speaker_turns(turns: list[dict], min_dur: float = 1.5) -> list[dict]:
 
     turns = merge_adjacent(turns)
 
-    # Iteratively absorb short sandwich turns
-    for _ in range(10):  # max iterations
+    for _ in range(10):
         changed = False
         new: list[dict] = []
         for i, t in enumerate(turns):
             dur = t["end"] - t["start"]
-            if (
-                i > 0 and i < len(turns) - 1
-                and dur < min_dur
-                and new and new[-1]["speaker_name"] == turns[i + 1]["speaker_name"]
-            ):
-                # Absorb into surrounding speaker
+            prev_spk = new[-1]["speaker_name"] if new else None
+            next_spk = turns[i + 1]["speaker_name"] if i < len(turns) - 1 else None
+            is_glitch = (
+                prev_spk is not None
+                and prev_spk == next_spk
+                and (
+                    t["speaker_name"] == "Unknown"   # Unknown between same speaker
+                    or dur < 0.5                      # sub-0.5 s named artifact
+                )
+            )
+            if is_glitch:
                 new[-1]["end"] = t["end"]
                 changed = True
             else:
