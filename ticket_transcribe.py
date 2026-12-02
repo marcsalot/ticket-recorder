@@ -163,12 +163,9 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: A short summary (2-4 sentences) for the podcast episode page written in a dry, sarcastic voice.
-   Write like someone who loves the show but refuses to be earnest about it. Treat the hosts' takes as
-   self-evidently ridiculous but entertaining. Use understatement, mock gravity, and light absurdism.
-   Focus on what actually happens — who says what, what the bit is, what the argument is — but frame it
-   with wry commentary. Do NOT use phrases like "hilarious", "entertaining", "interesting", or any
-   other hollow superlatives. Do NOT summarize by just listing topics. Make it readable and specific.
+1. description: One or two sentences max. Dry, specific, no hollow superlatives.
+   Say what actually happens — the bit, the argument, the take — with light sarcasm or understatement.
+   Do NOT list topics. Do NOT use "hilarious", "entertaining", "interesting", or any earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
    just logged for review. Keep these to truly notable Ticket-relevant content only.
@@ -199,7 +196,7 @@ def summarize_with_claude(transcript: str, existing_tags: list[str]) -> tuple[st
             transcript = " ".join(words[:8000]) + "… [truncated]"
         msg = client.messages.create(
             model="claude-haiku-4-5",
-            max_tokens=600,
+            max_tokens=300,
             system=build_system_prompt(CONFIRMED_TAGS),
             messages=[{
                 "role": "user",
