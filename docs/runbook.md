@@ -116,7 +116,13 @@ ssh -i ~/.ssh/themarc-digitalocean ticket@68.183.143.199 "set -a && . ~/.transis
 
 ## The Ticket Recorder — Local Mac tools
 
-### Convert AAC to MP3 (whole folder, delete source)
+### Clean up orphan AAC files (MP3 already exists, preview only)
+
+```shell
+aac2mp3 ~/Dropbox/TheTicket/ --delete-source --dry-run
+```
+
+### Convert AAC to MP3 — whole folder (delete source)
 
 ```shell
 aac2mp3 ~/Dropbox/TheTicket/ --delete-source
@@ -126,12 +132,6 @@ aac2mp3 ~/Dropbox/TheTicket/ --delete-source
 
 ```shell
 aac2mp3 {{file.aac}} --delete-source
-```
-
-### Preview what aac2mp3 would convert
-
-```shell
-aac2mp3 ~/Dropbox/TheTicket/ --dry-run
 ```
 
 ---
@@ -558,7 +558,7 @@ After each run, `backfill_unknowns.json` is saved with recurring unmatched segme
 
 ## theticketarchive.net
 
-Next.js site on the VPS displaying the Transistor Archive. Source: `~/ticket-archive` (GitHub `marcsalot/ticket-archive`, private). Runs as systemd service `ticket-archive` (starts on boot). Episode cache syncs hourly via root cron.
+Next.js site on the VPS displaying the Transistor Archive. Source: `~/Dropbox/Projects/ticket-archive` (GitHub `marcsalot/ticket-archive`, private). Runs as systemd service `ticket-archive` (starts on boot). Episode cache syncs hourly via root cron.
 
 ### Check site status
 
@@ -570,7 +570,7 @@ ssh -i ~/.ssh/themarc-digitalocean ticket@68.183.143.199 "systemctl status ticke
 ### Deploy code changes
 
 ```shell
-cd ~/ticket-archive && ./deploy.sh
+cd ~/Dropbox/Projects/ticket-archive && bash deploy.sh
 ```
 
 ### Restart site
@@ -595,7 +595,7 @@ ssh -i ~/.ssh/themarc-digitalocean ticket@68.183.143.199 "cd /var/www/ticket-arc
 
 ### Edit bios / browse categories
 
-Bios: `~/ticket-archive/src/data/bios.ts`. Categories: `~/ticket-archive/src/lib/categories.ts`. Then `./deploy.sh`.
+Bios: `~/Dropbox/Projects/ticket-archive/src/data/bios.ts`. Categories: `~/Dropbox/Projects/ticket-archive/src/lib/categories.ts`. Then `bash deploy.sh`.
 
 ### Site URLs
 
@@ -680,6 +680,6 @@ brew install yt-dlp ffmpeg && yt-dlp --version && ffmpeg -version | head -1
 | Segment post log | `~/ticket-recorder/logs/segment_post.log` |
 | WordPress site | `https://www.theunticket.com` |
 | Archive site | `https://theticketarchive.net` |
-| Archive site source | `~/ticket-archive` (GitHub `marcsalot/ticket-archive`); deployed to `/var/www/ticket-archive/` |
+| Archive site source | `~/Dropbox/Projects/ticket-archive` (GitHub `marcsalot/ticket-archive`); deployed to `/var/www/ticket-archive/` |
 | Backfill unknowns cache | `~/ticket-recorder/backfill_unknowns.json` |
 | Segment auto-tag rules | `AUTO_TAG_RULES` in `segment_post.py` |
