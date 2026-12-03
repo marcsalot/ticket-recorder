@@ -164,13 +164,11 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: One or two sentences max. Dry, specific, no hollow superlatives.
-   Say what actually HAPPENS in this specific episode — the specific bit, argument, or take.
-   Do NOT describe the segment format or recurring structure (e.g. do not say a show "opens with"
-   a named recurring segment, or that hosts "go through" birthdays/deaths/events — that's every episode).
-   Do NOT say hosts "milk" something or describe the vibe generically. Focus on the actual content.
-   Do NOT list topics. Do NOT use "hilarious", "entertaining", "interesting", or any earnest praise.
-   Do NOT use em dashes (—). Use commas, semicolons, or just rewrite the sentence.
+1. description: One sentence. TV-guide terse. Just the premise: who + what.
+   Example: "Touchdown Bros reacting to the Eagles' win over the Cowboys."
+   Example: "Corby shelters in a closet during a Florida tornado warning while Bob audits his household staff."
+   Do NOT over-explain. Do NOT list topics. Do NOT describe segment format or recurring structure.
+   Do NOT use em dashes. No earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
    just logged for review. Keep these to truly notable Ticket-relevant content only.
