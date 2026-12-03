@@ -170,6 +170,7 @@ Your job: produce a JSON response with:
    a named recurring segment, or that hosts "go through" birthdays/deaths/events — that's every episode).
    Do NOT say hosts "milk" something or describe the vibe generically. Focus on the actual content.
    Do NOT list topics. Do NOT use "hilarious", "entertaining", "interesting", or any earnest praise.
+   Do NOT use em dashes (—). Use commas, semicolons, or just rewrite the sentence.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
    just logged for review. Keep these to truly notable Ticket-relevant content only.
@@ -210,7 +211,7 @@ def summarize_with_claude(transcript: str, existing_tags: list[str]) -> tuple[st
         raw = msg.content[0].text.strip()
         raw = re.sub(r'^```json\s*|\s*```$', '', raw, flags=re.S).strip()
         data = json.loads(raw)
-        desc = data.get("description", "")
+        desc = data.get("description", "").replace("\u2014", ",").replace(" , ", ", ")
         existing_lower = {x.lower() for x in existing_tags}
         # Only apply tags that are in the confirmed taxonomy AND not already on the episode
         confirmed = [
