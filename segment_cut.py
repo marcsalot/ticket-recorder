@@ -85,6 +85,15 @@ SEGMENTS: dict[str, dict] = {
         "min_minutes": 0,
         "max_minutes": 45,
     },
+    "jub": {
+        "name": "Afternoon Jub",
+        "show": "The Musers",
+        "start": HERE / "stings" / "jub_start.mp3",
+        "end":   None,          # set to jub_end.mp3 if an end sting exists
+        "cut_minutes": 20,      # adjust once duration is confirmed
+        "min_minutes": 0,
+        "max_minutes": 45,
+    },
 }
 
 
