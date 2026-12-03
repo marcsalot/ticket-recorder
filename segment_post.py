@@ -1318,7 +1318,14 @@ def main() -> None:
     if not args.transistor_only:
         status_label = "draft" if args.draft else "published"
         print(f"  WordPress:   now ({wp_dt.strftime('%Y-%m-%d %H:%M')})  → {wp_url}  ({status_label})")
-    transcribe_label = f"yes (model={args.transcribe_model})" if do_transcribe else "no"
+    existing_vtt = mp3_path.with_suffix(".vtt")
+    has_existing_vtt = existing_vtt.exists()
+    if has_existing_vtt and not do_transcribe:
+        transcribe_label = f"upload existing VTT ({existing_vtt.name})"
+    elif do_transcribe:
+        transcribe_label = f"yes (model={args.transcribe_model})"
+    else:
+        transcribe_label = "no"
     print(f"  Transcribe:  {transcribe_label}")
     if args.dry_run:
         print("\n  *** DRY-RUN — nothing will actually be posted ***")
@@ -1334,6 +1341,10 @@ def main() -> None:
         t_ans = input("  Transcribe after posting? [Y/n] ").strip().lower()
         if t_ans in ("n", "no"):
             do_transcribe = False
+    elif has_existing_vtt:
+        t_ans = input(f"  Upload existing transcript ({existing_vtt.name})? [Y/n] ").strip().lower()
+        if t_ans not in ("n", "no"):
+            do_transcribe = True   # re-use existing VTT path below
     else:
         t_ans = input("  Transcribe after posting? [y/N] ").strip().lower()
         if t_ans in ("y", "yes"):
@@ -1395,18 +1406,36 @@ def main() -> None:
 
     # ── Transcription (after posting, using known episode ID) ──
     if do_transcribe and transistor_ep_id and transistor_ep_id != "dry-run-id" and not args.dry_run:
-        print("─── Transcription ──────────────────────────────────────────────────────────\n")
-        cmd = [
-            sys.executable, "-W", "ignore",
-            str(HERE / "ticket_transcribe.py"),
-            str(mp3_path),
-            "--episode-id", transistor_ep_id,
-            "--model", args.transcribe_model,
-        ]
-        # Only skip summary generation if user already wrote a description
-        if description.strip():
-            cmd.append("--no-summary")
-        print(f"  Running transcription (model={args.transcribe_model}, episode={transistor_ep_id}, summary={'no' if description.strip() else 'yes'}) …\n")
+        print("─── Transcription ────────────────────────────────────────────────────────────────\n")
+        if has_existing_vtt and existing_vtt.exists():
+            # Pre-generated VTT exists — upload it and patch Transistor directly
+            # without re-running the expensive transcription + diarization.
+            print(f"  Uploading existing transcript: {existing_vtt.name} …", flush=True)
+            cmd = [
+                sys.executable, "-W", "ignore",
+                str(HERE / "ticket_transcribe.py"),
+                str(mp3_path),
+                "--episode-id", transistor_ep_id,
+                "--no-diarize",   # transcript already done; skip diarization
+            ]
+            # Only run Claude summary if no description was entered
+            if description.strip():
+                cmd.append("--no-summary")
+                print(f"  Patching Transistor (episode={transistor_ep_id}, summary=no) …\n")
+            else:
+                print(f"  Patching Transistor (episode={transistor_ep_id}, summary=yes) …\n")
+        else:
+            cmd = [
+                sys.executable, "-W", "ignore",
+                str(HERE / "ticket_transcribe.py"),
+                str(mp3_path),
+                "--episode-id", transistor_ep_id,
+                "--model", args.transcribe_model,
+            ]
+            # Only skip summary generation if user already wrote a description
+            if description.strip():
+                cmd.append("--no-summary")
+            print(f"  Running transcription (model={args.transcribe_model}, episode={transistor_ep_id}, summary={'no' if description.strip() else 'yes'}) …\n")
         subprocess.run(cmd, check=False)
         print()
 
