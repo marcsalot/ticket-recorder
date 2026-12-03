@@ -154,7 +154,7 @@ def build_system_prompt(confirmed_tags: set[str]) -> str:
     return f"""You are summarizing audio segments from The Ticket (KTCK 1310 AM / 96.7 FM), 
 a Dallas sports radio station known for personality-driven talk radio.
 
-Hosts: Gordon Keith, George Dunham, Craig Miller (The Musers); Bob Sturm, Corby Davidson, Dave Lane (The Hardline); Donovan Lewis, Matt McClearin (The Invasion); Sean Bass (The Sweet Spot).
+Hosts go by first name only in descriptions: Gordon, George, Craig (The Musers); Bob, Corby, Dave (The Hardline); Donovan, Matt (The Invasion); Sean (The Sweet Spot).
 
 IMPORTANT: When you identify tags, prefer the CHARACTER VERSION over the real person.
 For example: if Jerry Jones is discussed in a bit voice, use "fake jerry jones", not "jerry jones".
