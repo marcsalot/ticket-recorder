@@ -312,34 +312,45 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
 
 # ── Speaker diarization + identification ─────────────────────────────────────
 
-PROFILES_FILE     = Path(__file__).parent / "voice_profiles.json"
-ID_THRESHOLD      = 0.45   # cosine similarity; below this → "Unknown" (self-sim=1.0, next-best ~0.44)
-REVIEW_THRESHOLD  = 0.60   # above ID_THRESHOLD but below this → identified but low confidence
+PROFILES_FILE           = Path(__file__).parent / "voice_profiles.json"
+CHARACTER_PROFILES_FILE = Path(__file__).parent / "character_profiles.json"
+ID_THRESHOLD      = 0.45   # cosine similarity; below this → "Unknown"
+REVIEW_THRESHOLD  = 0.60
 
-# Filename keywords that indicate a 840-bit / character-voice segment.
-# Speaker ID scores will naturally be low because hosts use accents/fake voices.
-# The review gate is skipped for these; low scores are expected and normal.
-_BIT_KEYWORDS: set[str] = {
-    "fake", "840", "marge", "ribby", "skinlonnen", "touchdown", "myrtle",
-    "maverick", "microphone", "carlton", "elmer", "jesse", "zippy", "willy",
-    "mushmouth", "johnny", "randy", "ticket mouse", "shorty", "veruca",
-    "dawson", "overqueefer", "prospector", "heloise", "slapshot", "koko",
-    "infrastructure", "gas cap", "big jim", "steve in the attic", "guy sportts",
-    "greg rosengarden", "fun time", "cunt", "rant revival", "norm & the goose",
-    "dirty doug", "clarence", "sam gannon", "gordo's corner", "gordos corner",
+# Filename keywords → character names expected in that segment.
+# When a file matches, diarization uses character_profiles.json instead
+# of voice_profiles.json so hosts-in-character-voice are correctly identified.
+CHARACTER_SEGMENTS: dict[str, list[str]] = {
+    "touchdown": ["Tony Ragu", "Tony Amenjola"],
+    # Add more as characters are enrolled:
+    # "marge":    ["Marge Schwimdiddler"],
+    # "ribby":    ["Ribby Paultz"],
+    # "fake jerry": ["Fake Jerry Jones"],
 }
 
 
-def _is_character_bit(mp3_path: Path) -> bool:
-    """Return True if the filename indicates a 840-bit / character-voice segment."""
+def _character_cast(mp3_path: Path) -> Optional[list[str]]:
+    """Return the expected character list if the file is a known 840-bit segment."""
     key = mp3_path.stem.lower()
-    return any(kw in key for kw in _BIT_KEYWORDS)
+    for kw, cast in CHARACTER_SEGMENTS.items():
+        if kw in key:
+            return cast
+    return None
 
 
 def load_voice_profiles() -> dict:
     if not PROFILES_FILE.exists():
         return {}
     return json.loads(PROFILES_FILE.read_text())
+
+
+def load_character_profiles(cast: list[str]) -> dict:
+    """Load only the named characters from character_profiles.json."""
+    if not CHARACTER_PROFILES_FILE.exists():
+        return {}
+    all_chars = json.loads(CHARACTER_PROFILES_FILE.read_text())
+    found = {k: v for k, v in all_chars.items() if k in cast}
+    return found
 
 
 def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str], dict[str, float]]:
@@ -353,7 +364,18 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str], di
     import warnings, torch, torchaudio, numpy as np
     warnings.filterwarnings("ignore")
 
-    profiles = load_voice_profiles()
+    # Use character-specific profiles for known 840-bit segments, host profiles otherwise
+    cast = _character_cast(mp3_path)
+    if cast:
+        profiles = load_character_profiles(cast)
+        if profiles:
+            print(f"  Character segment detected — using profiles: {list(profiles.keys())}", flush=True)
+        else:
+            print(f"  Character segment detected but no profiles enrolled yet for {cast}", flush=True)
+            print(f"  Falling back to host profiles.", flush=True)
+            profiles = load_voice_profiles()
+    else:
+        profiles = load_voice_profiles()
     if not profiles:
         print("  No voice profiles — skipping speaker ID (run voice_enroll.py first)", flush=True)
         return [], {}, {}

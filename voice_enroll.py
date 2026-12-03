@@ -32,9 +32,16 @@ for line in ENV_FILE.read_text().splitlines():
     if k.strip() not in os.environ:
         os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
-HF_TOKEN    = os.environ.get("HF_TOKEN", "")
-DROPBOX     = Path.home() / "Library/CloudStorage/Dropbox/The Ticket"
-PROFILES_FILE = Path(__file__).parent / "voice_profiles.json"
+HF_TOKEN              = os.environ.get("HF_TOKEN", "")
+DROPBOX               = Path.home() / "Library/CloudStorage/Dropbox/The Ticket"
+PROFILES_FILE         = Path(__file__).parent / "voice_profiles.json"
+CHARACTER_PROFILES_FILE = Path(__file__).parent / "character_profiles.json"
+
+# Names that belong in character_profiles.json (multi-character segment casts).
+# These are distinct character voices within a single bit, not host profiles.
+MULTI_CHAR_NAMES: set[str] = {
+    "Tony Ragu", "Tony Amenjola",
+}
 
 # ── Default enrollment sources ────────────────────────────────────────────────
 # Each entry: name → list of (file_path_relative_to_DROPBOX, start_sec, end_sec)
@@ -130,6 +137,9 @@ CHARACTER_SOURCES: dict[str, list[tuple[str, float, float]]] = {
         ("The Musers/2025-06-02_Mushmouth – The Musers 5.29.2025.mp3",              0, 0),
         ("The Musers/2025-11-17_Mushmouth – The Musers 11.10.2025.mp3",             0, 0),
     ],
+    # Touchdown Brothers (multi-character bit — saved to character_profiles.json)
+    "Tony Ragu":     [("The Musers/Touchdown Bros 20261201.mp3",   20,  80)],
+    "Tony Amenjola": [("The Musers/Touchdown Bros 20261201.mp3",   80, 200)],
     # George Dunham characters
     "Fake Stephen Jones": [
         ("The Musers/2026-04-26_Fake Stephen Jones – The Musers 4.23.2026.mp3",     0, 0),
@@ -201,9 +211,20 @@ def load_profiles() -> dict:
     return {}
 
 
+def load_char_profiles() -> dict:
+    if CHARACTER_PROFILES_FILE.exists():
+        return json.loads(CHARACTER_PROFILES_FILE.read_text())
+    return {}
+
+
 def save_profiles(profiles: dict):
     PROFILES_FILE.write_text(json.dumps(profiles, indent=2))
     print(f"Saved {len(profiles)} profiles → {PROFILES_FILE.name}")
+
+
+def save_char_profiles(profiles: dict):
+    CHARACTER_PROFILES_FILE.write_text(json.dumps(profiles, indent=2))
+    print(f"Saved {len(profiles)} character profiles → {CHARACTER_PROFILES_FILE.name}")
 
 
 def enroll_host(name: str, sources: list[tuple[str, float, float]], embedding_model, device) -> list:
@@ -309,10 +330,17 @@ def main():
         print(f"\nEnrolling {args.host} from {len(sources)} source(s)…")
         emb = enroll_host(args.host, [(str(f), s, e) for f, s, e in sources], embedding_model, device)
         if emb:
-            existing = profiles.get(args.host, {})
-            all_sources = existing.get("sources", []) + [str(f) for f, _, _ in sources]
-            profiles[args.host] = {"embedding": emb, "sources": all_sources}
-            save_profiles(profiles)
+            if args.host in MULTI_CHAR_NAMES:
+                char_profiles = load_char_profiles()
+                existing = char_profiles.get(args.host, {})
+                all_sources = existing.get("sources", []) + [str(f) for f, _, _ in sources]
+                char_profiles[args.host] = {"embedding": emb, "sources": all_sources}
+                save_char_profiles(char_profiles)
+            else:
+                existing = profiles.get(args.host, {})
+                all_sources = existing.get("sources", []) + [str(f) for f, _, _ in sources]
+                profiles[args.host] = {"embedding": emb, "sources": all_sources}
+                save_profiles(profiles)
         return
 
     # Batch enrollment
@@ -326,19 +354,23 @@ def main():
         batch = ENROLLMENT_SOURCES
         print("\nEnrolling all hosts and characters…\n")
 
+    char_profiles = load_char_profiles()
     for name, sources in batch.items():
         print(f"► {name}")
         emb = enroll_host(name, sources, embedding_model, device)
         if emb:
-            profiles[name] = {
-                "embedding": emb,
-                "sources": [s[0] for s in sources],
-            }
+            entry = {"embedding": emb, "sources": [s[0] for s in sources]}
+            if name in MULTI_CHAR_NAMES:
+                char_profiles[name] = entry
+            else:
+                profiles[name] = entry
             print(f"  ✓ Enrolled\n")
         else:
             print(f"  ✗ No embedding extracted\n")
 
     save_profiles(profiles)
+    if char_profiles:
+        save_char_profiles(char_profiles)
     print("\nEnrollment complete.")
 
 
