@@ -40,7 +40,7 @@ CHARACTER_PROFILES_FILE = Path(__file__).parent / "character_profiles.json"
 # Names that belong in character_profiles.json (multi-character segment casts).
 # These are distinct character voices within a single bit, not host profiles.
 MULTI_CHAR_NAMES: set[str] = {
-    "Tony Ragu", "Tony Amenjola",
+    "Tony Amenjola", "Sal from South Philly", "Jimmy",
 }
 
 # ── Default enrollment sources ────────────────────────────────────────────────
@@ -138,8 +138,10 @@ CHARACTER_SOURCES: dict[str, list[tuple[str, float, float]]] = {
         ("The Musers/2025-11-17_Mushmouth – The Musers 11.10.2025.mp3",             0, 0),
     ],
     # Touchdown Brothers (multi-character bit — saved to character_profiles.json)
-    "Tony Ragu":     [("The Musers/Touchdown Bros 20261201.mp3",   20,  80)],
-    "Tony Amenjola": [("The Musers/Touchdown Bros 20261201.mp3",   80, 200)],
+    # Jimmy (Gordon Keith), Tony Amenjola (George Dunham), Sal from South Philly
+    "Tony Amenjola":       [("The Musers/Touchdown Bros 20261201.mp3",  20, 200)],
+    "Sal from South Philly": [("The Musers/Touchdown Bros 20261201.mp3", 298, 438)],
+    # Jimmy enrollment TBD — voiced by Gordon Keith in character
     # George Dunham characters
     "Fake Stephen Jones": [
         ("The Musers/2026-04-26_Fake Stephen Jones – The Musers 4.23.2026.mp3",     0, 0),

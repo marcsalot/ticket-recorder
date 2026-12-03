@@ -321,7 +321,8 @@ REVIEW_THRESHOLD  = 0.60
 # When a file matches, diarization uses character_profiles.json instead
 # of voice_profiles.json so hosts-in-character-voice are correctly identified.
 CHARACTER_SEGMENTS: dict[str, list[str]] = {
-    "touchdown": ["Tony Ragu", "Tony Amenjola"],
+    # Touchdown Brothers: Jimmy (Gordon), Tony Amenjola (George), Sal from South Philly
+    "touchdown": ["Jimmy", "Tony Amenjola", "Sal from South Philly"],
     # Add more as characters are enrolled:
     # "marge":    ["Marge Schwimdiddler"],
     # "ribby":    ["Ribby Paultz"],
