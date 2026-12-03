@@ -57,6 +57,7 @@ TRANSCRIBE_BY_DEFAULT: set[str] = {
     "rentfree",
     "amitkejerk", "amitkjerk",
     "birdhouse",
+    "touchdownbros",
 }
 
 

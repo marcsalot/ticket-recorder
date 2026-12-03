@@ -55,6 +55,7 @@ TRANSCRIBE_BY_DEFAULT: set[str] = {
     "rentfree",
     "amitkejerk", "amitkjerk",
     "birdhouse",
+    "touchdownbros",
 }
 
 
@@ -120,7 +121,8 @@ FILENAME_ALIASES: dict[str, str] = {
 AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["trifecta"],                                        ["Donovan Lewis", "trifecta"],  []),
     (["the rant revival", "c.u.n.t.", "cunt"],           ["Gordon Keith", "c.u.n.t."],   []),
-    (["fake", "touchdown bros", "marge schwimdiddler", "dirty doug out", "skinlonnen"],   ["840 bit"],        []),
+    (["touchdown bros"],                                                               ["touchdown bros", "840 bit"], []),
+    (["fake", "marge schwimdiddler", "dirty doug out", "skinlonnen"],                    ["840 bit"],        []),
     (["skinlonnen"],                                        ["skinlonnen", "840 bit"],        []),
     (["myrtle"],                                            ["myrtle", "840 bit"],            []),
     (["sgt buck maverick", "buck maverick"],                ["sgt buck maverick", "840 bit"], []),
@@ -1399,9 +1401,11 @@ def main() -> None:
             str(mp3_path),
             "--episode-id", transistor_ep_id,
             "--model", args.transcribe_model,
-            "--no-summary",   # description already set by the posting prompt
         ]
-        print(f"  Running transcription (model={args.transcribe_model}, episode={transistor_ep_id}) …\n")
+        # Only skip summary generation if user already wrote a description
+        if description.strip():
+            cmd.append("--no-summary")
+        print(f"  Running transcription (model={args.transcribe_model}, episode={transistor_ep_id}, summary={'no' if description.strip() else 'yes'}) …\n")
         subprocess.run(cmd, check=False)
         print()
 
