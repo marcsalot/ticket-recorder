@@ -312,8 +312,9 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
 
 # ── Speaker diarization + identification ─────────────────────────────────────
 
-PROFILES_FILE = Path(__file__).parent / "voice_profiles.json"
-ID_THRESHOLD  = 0.45   # cosine similarity; below this → "Unknown" (self-sim=1.0, next-best ~0.44)
+PROFILES_FILE     = Path(__file__).parent / "voice_profiles.json"
+ID_THRESHOLD      = 0.45   # cosine similarity; below this → "Unknown" (self-sim=1.0, next-best ~0.44)
+REVIEW_THRESHOLD  = 0.60   # above ID_THRESHOLD but below this → identified but low confidence
 
 
 def load_voice_profiles() -> dict:
@@ -322,12 +323,13 @@ def load_voice_profiles() -> dict:
     return json.loads(PROFILES_FILE.read_text())
 
 
-def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
+def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str], dict[str, float]]:
     """
     Run pyannote diarization, then match each speaker against voice_profiles.json.
     Returns:
       speaker_turns: [{start, end, speaker_id, speaker_name}]
       mapping:       {speaker_id: speaker_name}
+      scores:        {speaker_id: best_similarity}  (ID_THRESHOLD for Unknown speakers)
     """
     import warnings, torch, torchaudio, numpy as np
     warnings.filterwarnings("ignore")
@@ -335,7 +337,7 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
     profiles = load_voice_profiles()
     if not profiles:
         print("  No voice profiles — skipping speaker ID (run voice_enroll.py first)", flush=True)
-        return [], {}
+        return [], {}, {}
 
     _orig = torch.load
     torch.load = lambda *a, **kw: _orig(*a, **{**kw, "weights_only": False})
@@ -409,11 +411,13 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
 
     profile_vecs = {name: np.array(data["embedding"]) for name, data in profiles.items()}
     mapping: dict[str, str] = {}
+    scores: dict[str, float] = {}
 
     for spk, segs in speaker_embeddings.items():
         emb = embed_segments(segs)
         if emb is None:
             mapping[spk] = "Unknown"
+            scores[spk] = 0.0
             continue
         best_name, best_sim = "Unknown", ID_THRESHOLD
         for name, vec in profile_vecs.items():
@@ -421,13 +425,14 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str]]:
             if sim > best_sim:
                 best_name, best_sim = name, sim
         mapping[spk] = best_name
+        scores[spk] = best_sim
         print(f"  {spk} → {best_name} (similarity {best_sim:.2f})", flush=True)
 
     for t in speaker_turns:
         t["speaker_name"] = mapping.get(t["speaker_id"], "Unknown")
 
     speaker_turns = smooth_speaker_turns(speaker_turns)
-    return speaker_turns, mapping
+    return speaker_turns, mapping, scores
 
 
 def smooth_speaker_turns(turns: list[dict]) -> list[dict]:
@@ -675,9 +680,25 @@ def main():
     speaker_turns: list[dict] = []
     if not args.no_diarize:
         print("\n── Identifying speakers ──", flush=True)
-        speaker_turns, mapping = diarize_and_identify(mp3)
+        speaker_turns, mapping, scores = diarize_and_identify(mp3)
         if mapping:
             print(f"  Speaker map: {mapping}", flush=True)
+
+        # Flag unknown or low-confidence speakers and stop for evaluation
+        unknowns = [spk for spk, name in mapping.items() if name == "Unknown"]
+        low_conf = [spk for spk, sim in scores.items()
+                    if mapping.get(spk) != "Unknown" and sim < REVIEW_THRESHOLD]
+        if unknowns or low_conf:
+            print("\n  ⚠️  Speaker identification needs review:", flush=True)
+            for spk in unknowns:
+                print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})", flush=True)
+            for spk in low_conf:
+                print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})", flush=True)
+            print("  Review the transcript before patching Transistor.", flush=True)
+            ans = input("  Continue anyway? [y/N] ").strip().lower()
+            if ans not in ("y", "yes"):
+                print("  Stopped for evaluation. Local transcript files saved (if not --dry-run).", flush=True)
+                sys.exit(0)
 
     # 3. Save labeled transcript
     vtt_path: Optional[Path] = None
