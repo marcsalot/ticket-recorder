@@ -730,7 +730,7 @@ def main():
         unknowns = [spk for spk, name in mapping.items() if name == "Unknown"]
         low_conf = [spk for spk, sim in scores.items()
                     if mapping.get(spk) != "Unknown" and sim < REVIEW_THRESHOLD]
-        if (unknowns or low_conf) and _is_character_bit(mp3):
+        if (unknowns or low_conf) and _character_cast(mp3):
             print("  Note: character/bit segment — low speaker scores expected, skipping review gate.", flush=True)
         elif unknowns or low_conf:
             print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
