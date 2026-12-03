@@ -31,6 +31,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 
@@ -43,6 +44,27 @@ WIN = 1024         # FFT window (128 ms)
 HOP = 256          # hop (32 ms per frame)
 N_BANDS = 40
 FMIN, FMAX = 100.0, 3800.0
+
+# Segments whose cuts should be transcribed by default
+TRANSCRIBE_BY_DEFAULT: set[str] = {
+    "enews", "enews", "cqh", "communityquickhits",
+    "observationdeck", "odeck",
+    "concertcalendar",
+    "museinthenews",
+    "therantrevival", "rantrevival",
+    "cunt",
+    "afternounjub",
+    "rentfree",
+    "amitkejerk", "amitkjerk",
+    "birdhouse",
+}
+
+
+def _transcribe_default(seg: dict) -> bool:
+    """True if this segment type should transcribe by default."""
+    key = re.sub(r"[^a-z0-9]", "", seg["name"].lower())
+    return key in TRANSCRIBE_BY_DEFAULT
+
 
 SEGMENTS: dict[str, dict] = {
     "wtds": {
@@ -220,14 +242,57 @@ def cut_audio(src: Path, dst: Path, start: float, end: float) -> None:
     subprocess.run(cmd, check=True)
 
 
+def transcribe_cut(dst: Path, model: str = "small") -> None:
+    """Run ticket_transcribe.py on the cut output file."""
+    script = HERE / "ticket_transcribe.py"
+    print(f"\n   Transcribing {dst.name}…", flush=True)
+    subprocess.run(
+        [sys.executable, "-W", "ignore", str(script), str(dst), "--model", model],
+        check=False,
+    )
+
+
+def pick_files(all_files: list[Path], show: str) -> list[Path]:
+    """Interactive file picker — returns selected subset."""
+    if not all_files:
+        return []
+    print(f"\nAvailable {show} recordings:")
+    for i, f in enumerate(all_files, 1):
+        print(f"  {i:3}.  {f.name}")
+    print()
+    raw = input("Select files (numbers/ranges e.g. 1,3,5-7 — Enter for all): ").strip()
+    if not raw:
+        return all_files
+    selected: list[Path] = []
+    for part in raw.split(","):
+        part = part.strip()
+        if "-" in part:
+            lo, hi = part.split("-", 1)
+            for idx in range(int(lo), int(hi) + 1):
+                if 1 <= idx <= len(all_files):
+                    selected.append(all_files[idx - 1])
+        elif part.isdigit():
+            idx = int(part)
+            if 1 <= idx <= len(all_files):
+                selected.append(all_files[idx - 1])
+    return selected
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("files", nargs="*", type=Path, help="recordings (default: all matching show recordings)")
+    ap.add_argument("files", nargs="*", type=Path, help="recordings (default: interactive picker)")
     ap.add_argument("--segment", default="wtds", choices=sorted(SEGMENTS))
-    ap.add_argument("--threshold", type=float, default=0.6, help="match score 0–1 (default 0.6)")
+    ap.add_argument("--threshold", type=float, default=0.6, help="match score 0-1 (default 0.6)")
     ap.add_argument("--dry-run", "-n", action="store_true", help="show detected cut times; write nothing")
     ap.add_argument("--force", action="store_true", help="overwrite existing output files")
     ap.add_argument("--outdir", type=Path, help="output folder (default ~/TheTicket/<show>)")
+    ap.add_argument("--all", dest="pick_all", action="store_true",
+                    help="process all matching recordings without prompting")
+    ap.add_argument("--transcribe", action=argparse.BooleanOptionalAction, default=None,
+                    help="transcribe each cut after writing (default: on for Enews/Odeck/etc.)")
+    ap.add_argument("--transcribe-model", default="small",
+                    choices=["tiny", "base", "small", "medium", "large-v3"],
+                    help="Whisper model for transcription (default: small)")
     args = ap.parse_args()
 
     seg = SEGMENTS[args.segment]
@@ -235,38 +300,58 @@ def main() -> None:
         sys.exit(f"Missing sting: {seg['start']}")
     if seg.get("end") and not Path(seg["end"]).exists():
         sys.exit(f"Missing sting: {seg['end']}")
-    files = args.files or sorted(RECORDINGS.glob(f"{seg['show']} *.mp3"))
+
+    # Resolve transcription default
+    do_transcribe = args.transcribe if args.transcribe is not None else _transcribe_default(seg)
+
+    # File selection
+    if args.files:
+        files = [f.expanduser() for f in args.files]
+    elif args.pick_all or args.dry_run:
+        files = sorted(RECORDINGS.glob(f"{seg['show']} *.mp3"))
+    else:
+        all_files = sorted(RECORDINGS.glob(f"{seg['show']} *.mp3"))
+        files = pick_files(all_files, seg["show"])
+
     if not files:
         sys.exit(f"No recordings found for '{seg['show']}' in {RECORDINGS}")
     outdir = args.outdir or TICKET / seg["show"]
 
+    if do_transcribe and not args.dry_run:
+        print(f"   Transcription: ON (model={args.transcribe_model})")
+
     made = skipped = missed = 0
+    transcribed = 0
     for rec in files:
         rec = rec.expanduser()
         print(f"\n{rec.name}", flush=True)
         cuts = find_cuts(rec, seg, args.threshold, verbose=args.dry_run)
         if not cuts:
-            print("   ✗ no complete segment found (try --dry-run to see match scores)")
+            print("   no complete segment found (try --dry-run to see match scores)")
             missed += 1
             continue
         date = recording_date(rec) or "undated"
         for n, c in enumerate(cuts, 1):
             suffix = "" if len(cuts) == 1 else f" {n}"
             dst = outdir / f"{seg['name']} {date}{suffix}.mp3"
-            line = (f"   {seg['name']}: {fmt(c.start)} → {fmt(c.end)}  ({(c.end - c.start) / 60:.1f} min, "
-                    f"scores {c.start_score:.2f}/{c.end_score:.2f})  → {dst.name}")
+            line = (f"   {seg['name']}: {fmt(c.start)} -> {fmt(c.end)}  ({(c.end - c.start) / 60:.1f} min, "
+                    f"scores {c.start_score:.2f}/{c.end_score:.2f})  -> {dst.name}")
             if args.dry_run:
                 print(line + ("  [exists]" if dst.exists() else ""))
             elif dst.exists() and not args.force:
-                print(line + "  — exists, skipped (use --force)")
+                print(line + "  -- exists, skipped (use --force)")
                 skipped += 1
             else:
                 cut_audio(rec, dst, c.start, c.end)
-                print(line + "  ✓")
+                print(line + "  OK")
                 made += 1
+                if do_transcribe:
+                    transcribe_cut(dst, model=args.transcribe_model)
+                    transcribed += 1
 
     if not args.dry_run:
-        print(f"\nDone: {made} cut, {skipped} skipped (already existed), {missed} recording(s) with no match.")
+        t_note = f", {transcribed} transcribed" if do_transcribe else ""
+        print(f"\nDone: {made} cut{t_note}, {skipped} skipped (already existed), {missed} with no match.")
 
 
 if __name__ == "__main__":
