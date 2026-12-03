@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -39,6 +40,27 @@ import xmlrpc.client
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+HERE = Path(__file__).resolve().parent
+
+# Segment names (normalised: lowercase, no punctuation/spaces) that transcribe by default
+TRANSCRIBE_BY_DEFAULT: set[str] = {
+    "enews", "enews", "cqh", "communityquickhits",
+    "observationdeck", "odeck",
+    "concertcalendar",
+    "museinthenews",
+    "therantrevival", "rantrevival",
+    "cunt",
+    "afternoonjub",
+    "rentfree",
+    "amitkejerk", "amitkjerk",
+    "birdhouse",
+}
+
+
+def _transcribe_default_for_file(path: Path) -> bool:
+    key = re.sub(r"[^a-z0-9]", "", path.stem.lower())
+    return any(d in key for d in TRANSCRIBE_BY_DEFAULT)
 
 try:
     import readline  # noqa: F401 — enables arrow-key editing in input() on macOS
@@ -1088,6 +1110,11 @@ def main() -> None:
                              "(the site builds the Vault feed from that tag). Skips WordPress.")
     parser.add_argument("--tags", nargs="?", const="", metavar="SHOW",
                         help="Edit default tags per show (no posting). Optional show name.")
+    parser.add_argument("--transcribe", action=argparse.BooleanOptionalAction, default=None,
+                        help="Transcribe the file after posting (default: on for Enews/Odeck/etc.)")
+    parser.add_argument("--transcribe-model", default="small",
+                        choices=["tiny", "base", "small", "medium", "large-v3"],
+                        help="Whisper model for transcription (default: small)")
     args = parser.parse_args()
 
     if args.tags is not None:
@@ -1347,6 +1374,22 @@ def main() -> None:
     log.info("─── segment_post finished (transistor=%s, wp=%s) ───",
              transistor_ep_id or "skipped", wp_post_url or "skipped")
     print("\n─── Done ───────────────────────────────────────────────────────────────────\n")
+
+    # ── Transcription (after posting, using known episode ID) ──
+    do_transcribe = args.transcribe if args.transcribe is not None else _transcribe_default_for_file(mp3_path)
+    if do_transcribe and transistor_ep_id and transistor_ep_id != "dry-run-id" and not args.dry_run:
+        print("─── Transcription ──────────────────────────────────────────────────────────\n")
+        cmd = [
+            sys.executable, "-W", "ignore",
+            str(HERE / "ticket_transcribe.py"),
+            str(mp3_path),
+            "--episode-id", transistor_ep_id,
+            "--model", args.transcribe_model,
+            "--no-summary",   # description already set by the posting prompt
+        ]
+        print(f"  Running transcription (model={args.transcribe_model}, episode={transistor_ep_id}) …\n")
+        subprocess.run(cmd, check=False)
+        print()
 
 
 if __name__ == "__main__":
