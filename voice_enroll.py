@@ -58,14 +58,16 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28)],
     # Musers hosts (best windows from scan)
     "Gordon Keith":     [("The Musers/Odeck 20261124.mp3",            1,  21)],
-    "George Dunham":    [("The Musers/Odeck 20261124.mp3",           22,  54)],
+    "George Dunham":    [("The Musers/Odeck 20261124.mp3",                      22,  54),
+                         ("The Sweet Spot/Afternoon Jub 20261201.mp3",          51, 180)],  # confirmed at 0:51
     "Craig Miller":     [("The Musers/Odeck 20261124.mp3",          523, 544)],
     # Invasion hosts
     "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81)],
     "Matt McClearin":   [("The Invasion/Boy Music 20261029.mp3",      35,  90),
                          ("The Invasion/White People Land 20261201.mp3", 334, 420)],
     # Sweet Spot
-    "Sean Bass":        [("The Sweet Spot/Rent Free 20261118.mp3",    4,  69)],
+    "Sean Bass":        [("The Sweet Spot/Rent Free 20261118.mp3",                4,  69),
+                         ("The Sweet Spot/Afternoon Jub 20261201.mp3",          56, 180)],  # confirmed at 0:56
     # Work in Progress
     "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180)],
     "Ham":              [("The Hardline/WTDS 20261130.mp3",           50,  58)],
