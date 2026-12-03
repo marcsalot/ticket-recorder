@@ -184,6 +184,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["rent free"],                                        ["Rent Free"], []),
     (["nit brake"],                                        ["nit brake", "840 bit"], []),
     (["ham radio"],                                        ["ham radio"], []),
+    (["white people land"],                                ["white people land"], []),
     (["snake pit"],                                        ["snake pit"], []),
     (["friday fun"],                                       ["friday fun"], []),
     (["friday frivolity"],                                 ["friday frivolity", "840 bit"], []),

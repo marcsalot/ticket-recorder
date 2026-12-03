@@ -253,7 +253,7 @@ CONFIRMED_TAGS: set[str] = {
     "the rant revival", "c.u.n.t.", "fun time for the disabled", "sam gannon", "gordos corner",
     "fun with country music", "grapefest", "eye on", "craig goes to", "e-news",
     "concert calendar", "muse in the news", "scattershooting", "people say the darndest things",
-    "frank caliendo", "you're an ass if",
+    "frank caliendo", "you're an ass if", "white people land",
     # Characters (840-bit)
     "840 bit", "marge schwimdiddler", "ribby paultz", "generic youth minister",
     "norm & the goose", "skinlonnen", "touchdown bros", "dirty doug out",
