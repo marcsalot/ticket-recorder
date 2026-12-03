@@ -1298,6 +1298,9 @@ def main() -> None:
     wp_dt = datetime.now()
 
     # ── Confirmation ──
+    # Determine transcription default before showing summary so it can be shown/overridden
+    do_transcribe = args.transcribe if args.transcribe is not None else _transcribe_default_for_file(mp3_path)
+
     print("\n─── Summary ────────────────────────────────────────────────────────────────\n")
     print(f"  File:        {mp3_path.name}")
     desc_preview = (description[:72] + " …") if len(description) > 75 else description
@@ -1312,6 +1315,8 @@ def main() -> None:
     if not args.transistor_only:
         status_label = "draft" if args.draft else "published"
         print(f"  WordPress:   now ({wp_dt.strftime('%Y-%m-%d %H:%M')})  → {wp_url}  ({status_label})")
+    transcribe_label = f"yes (model={args.transcribe_model})" if do_transcribe else "no"
+    print(f"  Transcribe:  {transcribe_label}")
     if args.dry_run:
         print("\n  *** DRY-RUN — nothing will actually be posted ***")
 
@@ -1320,6 +1325,16 @@ def main() -> None:
     if confirm not in ("", "y", "yes"):
         print("  Aborted.")
         sys.exit(0)
+
+    # Allow toggling transcription after the main confirm
+    if do_transcribe:
+        t_ans = input("  Transcribe after posting? [Y/n] ").strip().lower()
+        if t_ans in ("n", "no"):
+            do_transcribe = False
+    else:
+        t_ans = input("  Transcribe after posting? [y/N] ").strip().lower()
+        if t_ans in ("y", "yes"):
+            do_transcribe = True
 
     # ── Post to Transistor and WordPress ──
     transistor_ep_id: Optional[str] = None
@@ -1376,7 +1391,6 @@ def main() -> None:
     print("\n─── Done ───────────────────────────────────────────────────────────────────\n")
 
     # ── Transcription (after posting, using known episode ID) ──
-    do_transcribe = args.transcribe if args.transcribe is not None else _transcribe_default_for_file(mp3_path)
     if do_transcribe and transistor_ep_id and transistor_ep_id != "dry-run-id" and not args.dry_run:
         print("─── Transcription ──────────────────────────────────────────────────────────\n")
         cmd = [
