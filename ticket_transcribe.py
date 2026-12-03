@@ -316,6 +316,25 @@ PROFILES_FILE     = Path(__file__).parent / "voice_profiles.json"
 ID_THRESHOLD      = 0.45   # cosine similarity; below this → "Unknown" (self-sim=1.0, next-best ~0.44)
 REVIEW_THRESHOLD  = 0.60   # above ID_THRESHOLD but below this → identified but low confidence
 
+# Filename keywords that indicate a 840-bit / character-voice segment.
+# Speaker ID scores will naturally be low because hosts use accents/fake voices.
+# The review gate is skipped for these; low scores are expected and normal.
+_BIT_KEYWORDS: set[str] = {
+    "fake", "840", "marge", "ribby", "skinlonnen", "touchdown", "myrtle",
+    "maverick", "microphone", "carlton", "elmer", "jesse", "zippy", "willy",
+    "mushmouth", "johnny", "randy", "ticket mouse", "shorty", "veruca",
+    "dawson", "overqueefer", "prospector", "heloise", "slapshot", "koko",
+    "infrastructure", "gas cap", "big jim", "steve in the attic", "guy sportts",
+    "greg rosengarden", "fun time", "cunt", "rant revival", "norm & the goose",
+    "dirty doug", "clarence", "sam gannon", "gordo's corner", "gordos corner",
+}
+
+
+def _is_character_bit(mp3_path: Path) -> bool:
+    """Return True if the filename indicates a 840-bit / character-voice segment."""
+    key = mp3_path.stem.lower()
+    return any(kw in key for kw in _BIT_KEYWORDS)
+
 
 def load_voice_profiles() -> dict:
     if not PROFILES_FILE.exists():
@@ -684,12 +703,16 @@ def main():
         if mapping:
             print(f"  Speaker map: {mapping}", flush=True)
 
-        # Flag unknown or low-confidence speakers and stop for evaluation
+        # Flag unknown or low-confidence speakers and stop for evaluation.
+        # Skip for 840-bit / character-voice segments: hosts use fake accents so
+        # low similarity scores are expected and do not indicate a real problem.
         unknowns = [spk for spk, name in mapping.items() if name == "Unknown"]
         low_conf = [spk for spk, sim in scores.items()
                     if mapping.get(spk) != "Unknown" and sim < REVIEW_THRESHOLD]
-        if unknowns or low_conf:
-            print("\n  ⚠️  Speaker identification needs review:", flush=True)
+        if (unknowns or low_conf) and _is_character_bit(mp3):
+            print("  Note: character/bit segment — low speaker scores expected, skipping review gate.", flush=True)
+        elif unknowns or low_conf:
+            print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
             for spk in unknowns:
                 print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})", flush=True)
             for spk in low_conf:

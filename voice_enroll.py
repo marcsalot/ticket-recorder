@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """
-voice_enroll.py — Build voice profiles for Ticket hosts from known recordings.
+voice_enroll.py — Build voice profiles for Ticket hosts and characters from known recordings.
 
 Extracts speaker embeddings from segments where we KNOW who's talking,
 saves them to voice_profiles.json for use in ticket_transcribe.py.
 
 Usage:
-    python3 voice_enroll.py                    # enroll all hosts from default sources
-    python3 voice_enroll.py --host "Bob Sturm" --file recording.mp3 --start 60 --end 120
+    python3 voice_enroll.py                    # enroll all hosts + characters from default sources
+    python3 voice_enroll.py --hosts            # enroll show hosts only
+    python3 voice_enroll.py --characters       # enroll bit characters only
+    python3 voice_enroll.py --host "Fake Jerry Jones" --file recording.mp3 --start 0 --end 0
+    python3 voice_enroll.py --host "Marge" --files '[["file1.mp3",0,0],["file2.mp3",0,0]]'
     python3 voice_enroll.py --list             # show current profiles
-    python3 voice_enroll.py --test file.mp3   # run diarization and show who's speaking
+    python3 voice_enroll.py --test file.mp3    # run diarization and show who's speaking
 
+end=0 (or omitted) means use the full file.
 The enrollment sources below use files from your Dropbox where we know
-exactly who's on (e.g. show-specific segments with no guests).
+exactly who's on (e.g. dedicated character bits, host-only segments).
 """
 import argparse, json, os, sys, time, warnings
 warnings.filterwarnings("ignore")
@@ -33,10 +37,11 @@ DROPBOX     = Path.home() / "Library/CloudStorage/Dropbox/The Ticket"
 PROFILES_FILE = Path(__file__).parent / "voice_profiles.json"
 
 # ── Default enrollment sources ────────────────────────────────────────────────
-# Each entry: host name → list of (file_glob, start_sec, end_sec)
-# start/end define the window to extract — pick moments with clean solo speech.
-# 60-90 seconds of clear solo speech per host is ideal.
-ENROLLMENT_SOURCES: dict[str, list[tuple[str, float, float]]] = {
+# Each entry: name → list of (file_path_relative_to_DROPBOX, start_sec, end_sec)
+# end_sec = 0 means use the full file from start_sec to end.
+# 60+ seconds of clean solo speech per voice is ideal.
+# Character files are dedicated bits — the whole file is that character.
+HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     # Hardline hosts (windows confirmed by listening)
     "Bob Sturm":        [("The Hardline/WTDS 20261124.mp3",        122, 158)],
     "Corby Davidson":   [("The Hardline/WTDS 20261124.mp3",        468, 504)],
@@ -44,20 +49,97 @@ ENROLLMENT_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     # Hardline regulars
     "Kevin Landrum":    [("The Hardline/WTDS 20261124.mp3",          31,  70)],
     "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28)],
-    # Musers hosts (best windows from scan — confirm after test)
+    # Musers hosts (best windows from scan)
     "Gordon Keith":     [("The Musers/Odeck 20261124.mp3",            1,  21)],
-    "George Dunham":    [("The Musers/Odeck 20261124.mp3",           22,  54)],  # 0.97 confidence
+    "George Dunham":    [("The Musers/Odeck 20261124.mp3",           22,  54)],
     "Craig Miller":     [("The Musers/Odeck 20261124.mp3",          523, 544)],
-    # Invasion hosts (best windows from scan — confirm after test)
+    # Invasion hosts
     "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81)],
     "Matt McClearin":   [("The Invasion/Birdhouse 20261118.mp3",    280, 320)],
     # Sweet Spot
     "Sean Bass":        [("The Sweet Spot/Rent Free 20261118.mp3",    4,  69)],
     # Work in Progress
-    "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180)],  # 2:22-3:00, 0.78
+    "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180)],
     "Ham":              [("The Hardline/WTDS 20261130.mp3",           50,  58)],
     "DJ":               [("The Hardline/WTDS 20261130.mp3",          200, 240)],
 }
+
+# 840-bit character voices — full-file enrollment (end=0 means full file).
+# Each file is a dedicated character bit so the whole file = that voice.
+CHARACTER_SOURCES: dict[str, list[tuple[str, float, float]]] = {
+    # Gordon Keith characters
+    "Fake Jerry Jones": [
+        ("The Hardline/Fake Jerry Jones 20250511.mp3",                              0, 0),
+        ("The Hardline/Fake Jerry Jones 20260511.mp3",                              0, 0),
+        ("The Musers/Fake Jerry 20261130.mp3",                                      0, 0),
+        ("The Musers/2026-04-04_Fake Jerry Jones – The Musers 3.31.2026.mp3",       0, 0),
+        ("The Musers/2025-11-05_Fake Jerry Jones – The Musers 11.4.2025.mp3",       0, 0),
+    ],
+    "Fake Tiger": [
+        ("The Musers/Fake Tiger 20000208.mp3",                                      0, 0),
+        ("The Musers/2026-02-15_Fake Tiger – The Musers 2.11.2026.mp3",             0, 0),
+        ("The Musers/2025-10-09_Fake Tiger – The Musers 10.1.2025.mp3",             0, 0),
+        ("The Musers/2025-05-26_Fake Tiger – The Musers 5.20.2025.mp3",             0, 0),
+    ],
+    "Fake Jason Kidd": [
+        ("The Musers/2026-03-31_Fake Jason Kidd – The Musers 3.23.2026.mp3",        0, 0),
+        ("The Musers/2025-05-15_Fake Jason Kidd – The Musers 5.13.2025.mp3",        0, 0),
+        ("The Musers/2025-04-22_Fake Jason Kidd – The Musers 4.21.2025.mp3",        0, 0),
+        ("Other/2024-05-09_Fake Jason Kidd – The Musers 4.19.2024.mp3",             0, 0),
+    ],
+    "Fake Luka": [
+        ("The Musers/2026-04-09_Fake Luka – The Musers 4.8.2026.mp3",               0, 0),
+        ("The Musers/2026-01-31_Fake Luka – The Musers 1.27.2026.mp3",              0, 0),
+        ("The Musers/2025-08-04_Fake Luka – The Musers 7.30.2025.mp3",              0, 0),
+    ],
+    "Generic Youth Minister": [
+        ("The Musers/2026-04-05_Generic Youth Minister – The Musers 4.3.2026.mp3",  0, 0),
+        ("The Musers/2025-08-21_Generic Youth Minister – The Musers 8.19.2025.mp3", 0, 0),
+        ("The Musers/2025-06-26_Generic Youth Minister – The Musers 6.19.2025.mp3", 0, 0),
+        ("The Musers/2025-04-22_Generic Youth Minister – The Musers 4.18.2025.mp3", 0, 0),
+    ],
+    "Jesse the Usher": [
+        ("The Musers/Jesse the Usher 20101125.mp3",                                 0, 0),
+        ("The Musers/2026-02-15_Jesse the Usher – The Musers 2.9.2026.mp3",         0, 0),
+        ("The Musers/2025-10-26_Jesse the Usher – The Musers 10.23.2025.mp3",       0, 0),
+        ("The Musers/2025-01-25_Jesse the Usher – The Musers 1.21.2025.mp3",        0, 0),
+    ],
+    # Craig Miller characters
+    "Marge Schwimdiddler": [
+        ("The Musers/2026-04-26_Marge Schwimdiddler – The Musers 4.24.2026.mp3",    0, 0),
+        ("The Musers/2025-11-11_Marge Schwimdiddler – The Musers 11.7.2025.mp3",    0, 0),
+        ("The Musers/2025-10-12_Marge Schwimdiddler – The Musers 10.8.2025.mp3",    0, 0),
+        ("The Musers/2025-08-19_Marge Schwimdiddler – The Musers 8.14.2025.mp3",    0, 0),
+        ("The Musers/2025-05-04_Marge Schwimdiddler – The Musers 4.30.2025.mp3",    0, 0),
+    ],
+    "Carlton Maxwell": [
+        ("The Musers/Carlton Maxwell 20260603.mp3",                                 0, 0),
+        ("The Musers/Carlton Maxwell 20260213.mp3",                                 0, 0),
+        ("The Musers/Carlton Maxwell 20260107.mp3",                                 0, 0),
+        ("The Musers/Carlton Maxwell 20251030.mp3",                                 0, 0),
+        ("The Musers/Carlton Maxwell 20250807.mp3",                                 0, 0),
+    ],
+    "Ribby Paultz": [
+        ("The Hardline/2026-01-28_Ribby Paultz – The Musers 1.20.2026.mp3",         0, 0),
+        ("The Musers/2026-04-26_Ribby Paultz – The Musers 4.21.2026.mp3",           0, 0),
+        ("The Musers/2025-09-12_Ribby Paultz – The Musers 9.11.2025.mp3",           0, 0),
+        ("The Musers/2025-04-27_Ribby Paultz – The Musers 4.24.2025.mp3",           0, 0),
+    ],
+    "Mushmouth": [
+        ("The Musers/2025-08-17_Mushmouth Thomas – The Musers 8.13.2025.mp3",       0, 0),
+        ("The Musers/2025-06-02_Mushmouth – The Musers 5.29.2025.mp3",              0, 0),
+        ("The Musers/2025-11-17_Mushmouth – The Musers 11.10.2025.mp3",             0, 0),
+    ],
+    # George Dunham characters
+    "Fake Stephen Jones": [
+        ("The Musers/2026-04-26_Fake Stephen Jones – The Musers 4.23.2026.mp3",     0, 0),
+        ("The Musers/2025-08-25_Fake Stephen Jones – The Musers 8.21.2025.mp3",     0, 0),
+        ("The Musers/2025-04-29_Fake Stephen Jones – The Musers 4.28.2025.mp3",     0, 0),
+    ],
+}
+
+# Combined — used when enrolling all
+ENROLLMENT_SOURCES: dict[str, list[tuple[str, float, float]]] = {**HOST_SOURCES, **CHARACTER_SOURCES}
 
 
 def load_pipeline():
@@ -80,7 +162,10 @@ def load_pipeline():
 
 
 def extract_embedding(audio_file: Path, start: float, end: float, embedding_model, device):
-    """Extract speaker embedding from a time window using the pipeline's wespeaker model."""
+    """Extract speaker embedding from a time window using the pipeline's wespeaker model.
+
+    end=0 means use the full file from start to the end.
+    """
     import torch, torchaudio
     import numpy as np
 
@@ -89,7 +174,7 @@ def extract_embedding(audio_file: Path, start: float, end: float, embedding_mode
         waveform = waveform.mean(dim=0, keepdim=True)  # mono
 
     start_frame = int(start * sr)
-    end_frame   = int(end * sr)
+    end_frame   = waveform.shape[1] if end == 0 else int(end * sr)
     segment     = waveform[:, start_frame:end_frame]
 
     # Resample to 16kHz if needed
@@ -126,11 +211,13 @@ def enroll_host(name: str, sources: list[tuple[str, float, float]], embedding_mo
     import numpy as np
     embeddings = []
     for file_path_str, start, end in sources:
-        audio_file = DROPBOX / file_path_str
+        p = Path(file_path_str)
+        audio_file = p if p.is_absolute() else DROPBOX / file_path_str
         if not audio_file.exists():
-            print(f"  ⚠ File not found: {audio_file.name} — skipping")
+            print(f"  \u26a0 File not found: {audio_file.name} \u2014 skipping")
             continue
-        print(f"  Extracting {start:.0f}s-{end:.0f}s from {audio_file.name}…", flush=True)
+        end_label = "end" if end == 0 else f"{end:.0f}s"
+        print(f"  Extracting {start:.0f}s-{end_label} from {audio_file.name}\u2026", flush=True)
         try:
             emb = extract_embedding(audio_file, start, end, embedding_model, device)
             embeddings.append(emb)
@@ -157,13 +244,16 @@ def identify_speakers(diarization, profiles: dict) -> dict[str, str]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Enroll Ticket host voices.")
-    ap.add_argument("--host", help="Specific host to enroll")
-    ap.add_argument("--file", type=Path, help="Audio file for enrollment")
-    ap.add_argument("--start", type=float, default=30, help="Start time in seconds")
-    ap.add_argument("--end",   type=float, default=90,  help="End time in seconds")
-    ap.add_argument("--list",  action="store_true", help="List current profiles")
-    ap.add_argument("--test",  type=Path, help="Test diarization on a file")
+    ap = argparse.ArgumentParser(description="Enroll Ticket host and character voices.")
+    ap.add_argument("--host",       help="Specific name to enroll")
+    ap.add_argument("--file",       type=Path, help="Single audio file for --host enrollment")
+    ap.add_argument("--files",      help="JSON list of [file, start, end] tuples for --host enrollment")
+    ap.add_argument("--start",      type=float, default=0,   help="Start time in seconds (default: 0)")
+    ap.add_argument("--end",        type=float, default=0,   help="End time in seconds (0 = full file)")
+    ap.add_argument("--hosts",      action="store_true", help="Enroll show hosts only")
+    ap.add_argument("--characters", action="store_true", help="Enroll bit characters only")
+    ap.add_argument("--list",       action="store_true", help="List current profiles")
+    ap.add_argument("--test",       type=Path, help="Test diarization on a file")
     args = ap.parse_args()
 
     profiles = load_profiles()
@@ -172,11 +262,17 @@ def main():
         if not profiles:
             print("No profiles enrolled yet.")
         else:
-            print(f"{len(profiles)} enrolled profiles:")
-            for name, data in profiles.items():
-                dim = len(data.get("embedding", []))
-                src = ", ".join(data.get("sources", []))
-                print(f"  {name}  (dim={dim}, sources={src})")
+            hosts = {k: v for k, v in profiles.items() if k in HOST_SOURCES}
+            chars = {k: v for k, v in profiles.items() if k in CHARACTER_SOURCES}
+            other = {k: v for k, v in profiles.items() if k not in HOST_SOURCES and k not in CHARACTER_SOURCES}
+            for label, group in [("Show hosts", hosts), ("Characters", chars), ("Other", other)]:
+                if not group:
+                    continue
+                print(f"\n{label} ({len(group)}):")
+                for name, data in group.items():
+                    dim = len(data.get("embedding", []))
+                    src = ", ".join(Path(s).name for s in data.get("sources", []))
+                    print(f"  {name}  (dim={dim})  ← {src}")
         return
 
     print("Loading models…", flush=True)
@@ -197,23 +293,40 @@ def main():
         return
 
     if args.host:
-        # Enroll a specific host from a custom file
-        if not args.file:
-            sys.exit("--file required when using --host")
-        print(f"\nEnrolling {args.host}…")
-        emb = extract_embedding(args.file, args.start, args.end, embedding_model, device)
+        # Enroll from one or more files passed on the command line
+        if args.files:
+            # JSON list: [["path", start, end], ...]
+            sources = json.loads(args.files)
+            sources = [(Path(f), s, e) for f, s, e in sources]
+        elif args.file:
+            sources = [(args.file, args.start, args.end)]
+        else:
+            # Fall back to ENROLLMENT_SOURCES if name matches
+            if args.host not in ENROLLMENT_SOURCES:
+                sys.exit("--file or --files required when using --host with an unknown name")
+            raw = ENROLLMENT_SOURCES[args.host]
+            sources = [(DROPBOX / f, s, e) for f, s, e in raw]
+        print(f"\nEnrolling {args.host} from {len(sources)} source(s)…")
+        emb = enroll_host(args.host, [(str(f), s, e) for f, s, e in sources], embedding_model, device)
         if emb:
             existing = profiles.get(args.host, {})
-            profiles[args.host] = {
-                "embedding": emb,
-                "sources": existing.get("sources", []) + [str(args.file)],
-            }
+            all_sources = existing.get("sources", []) + [str(f) for f, _, _ in sources]
+            profiles[args.host] = {"embedding": emb, "sources": all_sources}
             save_profiles(profiles)
         return
 
-    # Enroll all hosts from default sources
-    print("\nEnrolling all hosts from default sources…\n")
-    for name, sources in ENROLLMENT_SOURCES.items():
+    # Batch enrollment
+    if args.hosts:
+        batch = HOST_SOURCES
+        print("\nEnrolling show hosts…\n")
+    elif args.characters:
+        batch = CHARACTER_SOURCES
+        print("\nEnrolling bit characters…\n")
+    else:
+        batch = ENROLLMENT_SOURCES
+        print("\nEnrolling all hosts and characters…\n")
+
+    for name, sources in batch.items():
         print(f"► {name}")
         emb = enroll_host(name, sources, embedding_model, device)
         if emb:
