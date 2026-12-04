@@ -252,7 +252,7 @@ CONFIRMED_TAGS: set[str] = {
     # Personalities
     "Gordon Keith", "George Dunham", "Craig Miller", "Corby Davidson", "Bob Sturm",
     "Dave Lane", "Donovan Lewis", "Matt McClearin", "Sean Bass", "Mino", "Monty", "DJ",
-    "Mike Rhyner", "Greg Williams", "Dan McDowell",
+    "Mike Rhyner", "Greg Williams", "Dan McDowell", "Tom Gribble",
     # Segments
     "observation deck", "ebrake", "nit brake", "wtds", "snake pit", "hardline helpline",
     "trifecta", "Afternoon Jub", "Rent Free", "birdhouse", "am i the jerk", "boy music",
@@ -283,6 +283,7 @@ CONFIRMED_TAGS: set[str] = {
     "fake luka", "fake greg olsen", "fake dusty may", "fake elon musk",
     "fake hockey show", "fake cooper flagg", "fake bruce bochy", "fake mark cuban",
     "fake nick saban", "fake marv albert", "fake kim mulkey",
+    "scoops callahan",
     "fake ken curry and brendan sorsby", "fake jay leno", "fake george oshea",
     "fake dan campbell", "fake elmo", "fake cristy cooper", "fake caitlyn clark",
     "fake chan and wade", "fake charles manson", "fake carlie irsay", "fake al pacino",
@@ -305,6 +306,7 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
     (["fake luka", r"fake.*doncic"], "fake luka"),
     (["fake elon", "fake elon musk"], "fake elon musk"),
     (["fake mike mccarthy", "fake mccarthy"], "fake mike mccarthy"),
+    (["scoops callahan", "scoops calahan", r"\bscoops\b"], "scoops callahan"),
     (["gordos corner", "gordo's corner"], "gordos corner"),
     # Segment mentions in speech
     ([r"what.s the deal saturday", r"\bwtds\b"], "wtds"),
@@ -333,6 +335,9 @@ REVIEW_THRESHOLD  = 0.60
 CHARACTER_SEGMENTS: dict[str, list[str]] = {
     # Touchdown Brothers: Jimmy (Gordon), Tony Amenjola (George), Sal from South Philly
     "touchdown": ["Jimmy", "Tony Amenjola", "Sal from South Philly"],
+    # Scoops Callahan (Tom Gribble): Sweet Spot character bit
+    "scoops": ["Scoops Callahan"],
+    "calahan": ["Scoops Callahan"],  # covers the common filename misspelling
     # Add more as characters are enrolled:
     # "marge":    ["Marge Schwimdiddler"],
     # "ribby":    ["Ribby Paultz"],
@@ -721,11 +726,76 @@ def main():
     ap.add_argument("--no-transistor", action="store_true", help="Skip Transistor patching")
     ap.add_argument("--no-summary", action="store_true", help="Skip Claude summarization")
     ap.add_argument("--no-diarize", action="store_true", help="Skip speaker diarization")
+    ap.add_argument("--use-existing", action="store_true",
+                    help="Use existing .vtt/.txt on disk — skip Whisper and diarization entirely. "
+                         "Useful when a previous run saved the transcript but stopped before uploading.")
     args = ap.parse_args()
 
     mp3 = args.mp3.expanduser().resolve()
     if not mp3.exists():
         sys.exit(f"File not found: {mp3}")
+
+    # ── Use-existing shortcut ──────────────────────────────────────────────────
+    # When .vtt and .txt already exist from a previous run, skip Whisper and
+    # diarization entirely and jump straight to Claude summary + Transistor patch.
+    if args.use_existing:
+        vtt_path = mp3.with_suffix(".vtt")
+        txt_path = mp3.with_suffix(".txt")
+        if not vtt_path.exists() or not txt_path.exists():
+            sys.exit(
+                f"  --use-existing requires both {vtt_path.name} and {txt_path.name} to be present "
+                f"next to the MP3.  Run without --use-existing to generate them."
+            )
+        print(f"\n── Using existing transcript: {mp3.name} ──", flush=True)
+        print(f"  VTT:  {vtt_path}", flush=True)
+        print(f"  Text: {txt_path}", flush=True)
+        # Strip speaker labels from .txt so Claude gets clean prose
+        raw_lines = txt_path.read_text(encoding="utf-8").splitlines()
+        plain = " ".join(
+            line.strip()
+            for line in raw_lines
+            if line.strip() and not line.startswith("[")
+        )
+        # Find / patch Transistor
+        ep = None
+        existing_tags: list[str] = []
+        if not args.no_transistor and TRANSISTOR_KEY:
+            if args.episode_id:
+                time.sleep(1.2)
+                resp = t_req("GET", f"/episodes/{args.episode_id}")
+                ep = resp.get("data")
+            else:
+                print("  Searching Transistor for matching episode…", flush=True)
+                ep = find_transistor_episode(mp3)
+            if ep:
+                kw = ep["attributes"].get("keywords") or ""
+                existing_tags = [t.strip() for t in kw.split(",") if t.strip()]
+                print(f"  Found: {ep['attributes']['title']} (ID {ep['id']})", flush=True)
+            else:
+                print("  No matching Transistor episode found — use --episode-id to specify", flush=True)
+        transcript_tags = extract_tags_from_transcript(plain, existing_tags)
+        if transcript_tags:
+            print(f"  Tags from transcript: {transcript_tags}", flush=True)
+        description, llm_confirmed, llm_suggestions = "", [], []
+        if not args.no_summary:
+            description, llm_confirmed, llm_suggestions = summarize_with_claude(plain, existing_tags + transcript_tags)
+        all_new_tags = list(dict.fromkeys(transcript_tags + llm_confirmed))
+        summary_html = summary_to_html(description) if description else ""
+        transcript_text: Optional[str] = None
+        if ep and not args.no_transistor:
+            upload_vtt_to_vps(vtt_path, ep["id"])
+            if vtt_path.exists():
+                transcript_text = vtt_path.read_text(encoding="utf-8")
+            patch_transistor(ep["id"], summary_html, all_new_tags, existing_tags, args.dry_run, transcript_text)
+        elif all_new_tags or description:
+            print(f"\n── Summary ──")
+            if description:
+                print(f"  Description: {description}")
+            if all_new_tags:
+                print(f"  New tags: {all_new_tags}")
+        print("\n── Done ──\n", flush=True)
+        return
+    # ── End use-existing shortcut ─────────────────────────────────────────────
 
     print(f"\n── Transcribing: {mp3.name} ──", flush=True)
 
@@ -760,17 +830,27 @@ def main():
         if _character_cast(mp3):
             print("  Note: character/bit segment — low speaker scores expected, skipping review gate.", flush=True)
         else:
-            print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
-            for spk in unknowns:
-                print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})", flush=True)
-            for spk in low_conf:
-                print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})", flush=True)
-            txt_path = mp3.with_suffix(".txt")
-            print(f"  Review transcript: {txt_path}", flush=True)
-            ans = input("  Continue anyway? [y/N] ").strip().lower()
-            if ans not in ("y", "yes"):
-                print(f"  Stopped. Transcript saved to: {txt_path}", flush=True)
-                sys.exit(0)
+            # Check whether any Unknown speakers survived into the final (smoothed) output.
+            # smooth_speaker_turns absorbs brief/sandwiched Unknown turns into adjacent known
+            # speakers, so the transcript may already be clean even when unknowns is non-empty.
+            unknown_in_output = any(t["speaker_name"] == "Unknown" for t in speaker_turns)
+            if not unknown_in_output and not low_conf:
+                print(f"  Note: {len(unknowns)} unmatched speaker(s) detected "
+                      f"(similarity ≤ {ID_THRESHOLD:.2f}) but fully absorbed by smoothing "
+                      f"— transcript is clean, continuing.", flush=True)
+            else:
+                print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
+                for spk in unknowns:
+                    if any(t["speaker_name"] == "Unknown" for t in speaker_turns):
+                        print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})", flush=True)
+                for spk in low_conf:
+                    print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})", flush=True)
+                txt_path = mp3.with_suffix(".txt")
+                print(f"  Review transcript: {txt_path}", flush=True)
+                ans = input("  Continue anyway? [y/N] ").strip().lower()
+                if ans not in ("y", "yes"):
+                    print(f"  Stopped. Transcript saved to: {txt_path}", flush=True)
+                    sys.exit(0)
 
     # 4. Find Transistor episode
     ep = None
