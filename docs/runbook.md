@@ -64,7 +64,7 @@ ssh -i ~/.ssh/themarc-digitalocean ticket@68.183.143.199 "cd ~/ticket-recorder &
 ### Change a show's recording time
 
 Times are in `SHOW_SCHEDULE` in `~/ticket-recorder/recorder.py` (Central time). The Hardline currently records
-**14:45–19:00** on weekdays (15 min early). Edit on the VPS, restart the service, and mirror the change in the repo.
+**14:40–19:00** on weekdays (20 min early — extended to capture the full WTDS opening). Edit on the VPS, restart the service, and mirror the change in the repo.
 
 ### Edit overrides (special events like Campound)
 
