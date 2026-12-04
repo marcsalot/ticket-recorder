@@ -163,7 +163,7 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 
 Your job: produce a JSON response with:
 1. description: One or two sentences. Conversational, specific, light sarcasm when it fits naturally.
-   Focus on the content itself, not the format. Do NOT name hosts (they're in the tags).
+   Focus on the content itself. Minimize host names — lead with what's being discussed, not who's discussing it.
    These are real examples of the target style:
      "Tony and Jimmy are mad that Dallas beat Philly on November 8, 2009."
      "The Touchdown Bros celebrate Philly and Thanksgiving."
@@ -209,23 +209,13 @@ def summarize_with_claude(transcript: str, existing_tags: list[str]) -> tuple[st
         words = transcript.split()
         if len(words) > 8000:
             transcript = " ".join(words[:8000]) + "… [truncated]"
-        # Strip host names so Claude can't echo them into the description
-        _host_names = [
-            "Gordon", "George", "Craig", "Bob", "Corby", "Dave", "Donovan", "Matt",
-            "Sean", "Mino", "Monty", "DJ", "Ham", "Gordon Keith", "George Dunham",
-            "Craig Miller", "Bob Sturm", "Corby Davidson", "Dave Lane",
-            "Donovan Lewis", "Matt McClearin", "Sean Bass",
-        ]
-        transcript_for_summary = transcript
-        for name in sorted(_host_names, key=len, reverse=True):
-            transcript_for_summary = re.sub(r'\b' + re.escape(name) + r'\b', 'they', transcript_for_summary)
         msg = client.messages.create(
             model="claude-haiku-4-5",
             max_tokens=300,
             system=build_system_prompt(CONFIRMED_TAGS),
             messages=[{
                 "role": "user",
-                "content": f"Existing tags: {', '.join(existing_tags)}\n\nTranscript:\n{transcript_for_summary}"
+                "content": f"Existing tags: {', '.join(existing_tags)}\n\nTranscript:\n{transcript}"
             }]
         )
         raw = msg.content[0].text.strip()
