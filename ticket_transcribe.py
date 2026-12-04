@@ -164,10 +164,12 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: One sentence. TV-guide terse. Just the premise: who + what.
+1. description: One sentence. Dry and specific about what's actually discussed, with light sarcasm.
+   Show what makes THIS episode specific — not just who's on it, but what they're actually debating or doing.
    Example: "Touchdown Bros reacting to the Eagles' win over the Cowboys."
    Example: "Corby shelters in a closet during a Florida tornado warning while Bob audits his household staff."
-   Do NOT over-explain. Do NOT list topics. Do NOT describe segment format or recurring structure.
+   Example: "Sean and Mino bring in two journalists to talk Cowboys, then spend comparable time debating whether egg salad counts as a sandwich."
+   Do NOT list topics or guests generically. Do NOT describe segment format.
    Do NOT use em dashes. No earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
