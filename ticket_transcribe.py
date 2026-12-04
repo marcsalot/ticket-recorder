@@ -154,8 +154,6 @@ def build_system_prompt(confirmed_tags: set[str]) -> str:
     return f"""You are summarizing audio segments from The Ticket (KTCK 1310 AM / 96.7 FM), 
 a Dallas sports radio station known for personality-driven talk radio.
 
-Hosts go by first name only in descriptions: Gordon, George, Craig (The Musers); Bob, Corby, Dave (The Hardline); Donovan, Matt (The Invasion); Sean (The Sweet Spot).
-
 IMPORTANT: When you identify tags, prefer the CHARACTER VERSION over the real person.
 For example: if Jerry Jones is discussed in a bit voice, use "fake jerry jones", not "jerry jones".
 If you hear "Marge", that's "marge schwimdiddler". If you hear "Norm and the Goose", that's "norm & the goose".
@@ -164,11 +162,11 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: One sentence. Dry and specific about what's actually discussed, with light sarcasm.
-   Show what makes THIS episode specific — not just who's on it, but what they're actually debating or doing.
+1. description: One sentence. Dry and specific, with light sarcasm. Focus on the content, not the people.
+   Do NOT name hosts. Describe what's being debated, the bit, the story, or the argument.
    Example: "Touchdown Bros reacting to the Eagles' win over the Cowboys."
-   Example: "Corby shelters in a closet during a Florida tornado warning while Bob audits his household staff."
-   Example: "Sean and Mino debate egg salad with the same gravity reserved for Cowboys coverage."
+   Example: "Corby shelters in a closet during a Florida tornado warning while someone audits the household staff."
+   Example: "Egg salad debated with the same gravity reserved for Cowboys coverage."
    Do NOT list topics or guests generically. Do NOT describe segment format.
    Do NOT use em dashes. No earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
