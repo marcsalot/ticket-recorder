@@ -54,7 +54,8 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "Corby Davidson":   [("The Hardline/WTDS 20261124.mp3",        468, 504)],
     "Dave Lane":        [("The Hardline/Daveland 20260803.mp3",      30,  90)],
     # Hardline regulars
-    "Kevin Landrum":    [("The Hardline/WTDS 20261124.mp3",          31,  70)],
+    "Kevin Landrum":    [("The Hardline/WTDS 20261124.mp3",          31,  70),
+                         ("The Sweet Spot/Rent Free 20261202.mp3",    75, 105)],
     "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28)],
     # Musers hosts (best windows from scan)
     "Gordon Keith":     [("The Musers/Odeck 20261124.mp3",            1,  21)],
