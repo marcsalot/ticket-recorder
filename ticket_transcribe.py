@@ -169,8 +169,17 @@ Your job: produce a JSON response with:
      "The Touchdown Bros celebrate Philly and Thanksgiving."
      "Tony and Jimmy are upset that the Eagles lost."
      "It's Eagles week."
+     "Jerry is not happy about Dallas losing on Thanksgiving but he's also not sober."
      "Corby gets caught in a tornado warning alone in a Florida rental, shelters in a closet, and texts the group."
-     "Egg salad debated with the same gravity reserved for Cowboys coverage."
+     "During the cold open, Corby suddenly realizes it's his wedding anniversary."
+     "Fake Bruce Levine is back, less intelligible than ever."
+     "An earlier iteration of the Big Ass Rapper List."
+     "It's so hard to say goodbye to Grubes."
+     "E.A. makes another animal sound."
+     "Mouth fart talk."
+     "Holiday food, talking dogs."
+     "Breaking a six pack, fantasy hockey."
+     "Dan Hicks and Mike Ditka."
    Short is fine. Do NOT list topics. Do NOT describe segment format. No em dashes. No earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
