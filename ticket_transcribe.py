@@ -546,6 +546,23 @@ def smooth_speaker_turns(turns: list[dict]) -> list[dict]:
     return turns
 
 
+def _first_turns(spk_id: str, speaker_turns: list[dict], n: int = 3) -> str:
+    """Return a compact timecode string for the first N turns of a speaker ID.
+
+    e.g. '0:07.4, 0:19.1, 2:45.3'
+    """
+    seen: list[str] = []
+    for t in speaker_turns:
+        if t.get("speaker_id") == spk_id:
+            sec = t["start"]
+            m = int(sec // 60)
+            s = sec % 60
+            seen.append(f"{m}:{s:04.1f}")
+            if len(seen) >= n:
+                break
+    return ", ".join(seen) if seen else "?"
+
+
 def dominant_speaker_in(start: float, end: float, turns: list[dict]) -> str:
     """Return the speaker with the most overlap time within [start, end].
 
@@ -830,21 +847,31 @@ def main():
         if _character_cast(mp3):
             print("  Note: character/bit segment — low speaker scores expected, skipping review gate.", flush=True)
         else:
-            # Check whether any Unknown speakers survived into the final (smoothed) output.
-            # smooth_speaker_turns absorbs brief/sandwiched Unknown turns into adjacent known
-            # speakers, so the transcript may already be clean even when unknowns is non-empty.
-            unknown_in_output = any(t["speaker_name"] == "Unknown" for t in speaker_turns)
+            # Check the saved VTT for '<v Unknown>' — this is what dominant_speaker_in
+            # actually produced. speaker_turns may still contain Unknown entries after
+            # smoothing (e.g. Unknown between *different* named speakers isn't absorbed),
+            # but those entries may never dominate a full Whisper segment on overlap time,
+            # so the transcript can be clean even when speaker_turns has Unknown entries.
+            if vtt_path and vtt_path.exists():
+                unknown_in_output = "<v Unknown>" in vtt_path.read_text(encoding="utf-8")
+            else:
+                # dry-run / VTT not written: fall back to speaker_turns
+                unknown_in_output = any(t["speaker_name"] == "Unknown" for t in speaker_turns)
             if not unknown_in_output and not low_conf:
-                print(f"  Note: {len(unknowns)} unmatched speaker(s) detected "
-                      f"(similarity ≤ {ID_THRESHOLD:.2f}) but fully absorbed by smoothing "
-                      f"— transcript is clean, continuing.", flush=True)
+                for spk in unknowns:
+                    tc = _first_turns(spk, speaker_turns)
+                    print(f"  Note: {spk} unmatched (similarity ≤ {ID_THRESHOLD:.2f}), "
+                          f"absorbed by smoothing — diarization turns at: {tc}", flush=True)
+                print("  Transcript is clean, continuing.", flush=True)
             else:
                 print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
                 for spk in unknowns:
                     if any(t["speaker_name"] == "Unknown" for t in speaker_turns):
-                        print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})", flush=True)
+                        tc = _first_turns(spk, speaker_turns)
+                        print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})  → first at: {tc}", flush=True)
                 for spk in low_conf:
-                    print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})", flush=True)
+                    tc = _first_turns(spk, speaker_turns)
+                    print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})  → first at: {tc}", flush=True)
                 txt_path = mp3.with_suffix(".txt")
                 print(f"  Review transcript: {txt_path}", flush=True)
                 ans = input("  Continue anyway? [y/N] ").strip().lower()
