@@ -209,13 +209,23 @@ def summarize_with_claude(transcript: str, existing_tags: list[str]) -> tuple[st
         words = transcript.split()
         if len(words) > 8000:
             transcript = " ".join(words[:8000]) + "… [truncated]"
+        # Strip host names so Claude can't echo them into the description
+        _host_names = [
+            "Gordon", "George", "Craig", "Bob", "Corby", "Dave", "Donovan", "Matt",
+            "Sean", "Mino", "Monty", "DJ", "Ham", "Gordon Keith", "George Dunham",
+            "Craig Miller", "Bob Sturm", "Corby Davidson", "Dave Lane",
+            "Donovan Lewis", "Matt McClearin", "Sean Bass",
+        ]
+        transcript_for_summary = transcript
+        for name in sorted(_host_names, key=len, reverse=True):
+            transcript_for_summary = re.sub(r'\b' + re.escape(name) + r'\b', 'they', transcript_for_summary)
         msg = client.messages.create(
             model="claude-haiku-4-5",
             max_tokens=300,
             system=build_system_prompt(CONFIRMED_TAGS),
             messages=[{
                 "role": "user",
-                "content": f"Existing tags: {', '.join(existing_tags)}\n\nTranscript:\n{transcript}"
+                "content": f"Existing tags: {', '.join(existing_tags)}\n\nTranscript:\n{transcript_for_summary}"
             }]
         )
         raw = msg.content[0].text.strip()
@@ -346,6 +356,10 @@ def _character_cast(mp3_path: Path) -> Optional[list[str]]:
     for kw, cast in CHARACTER_SEGMENTS.items():
         if kw in key:
             return cast
+    # Any "fake <X>" segment is an 840-bit with hosts doing character voices;
+    # low speaker-similarity scores are expected so skip the review gate.
+    if "fake " in key:
+        return ["(character voice)"]
     return None
 
 
@@ -730,37 +744,43 @@ def main():
 
     # 2. Diarize + identify speakers
     speaker_turns: list[dict] = []
+    mapping: dict[str, str] = {}
+    scores: dict[str, float] = {}
+    unknowns: list[str] = []
+    low_conf: list[str] = []
     if not args.no_diarize:
         print("\n── Identifying speakers ──", flush=True)
         speaker_turns, mapping, scores = diarize_and_identify(mp3)
         if mapping:
             print(f"  Speaker map: {mapping}", flush=True)
-
-        # Flag unknown or low-confidence speakers and stop for evaluation.
-        # Skip for 840-bit / character-voice segments: hosts use fake accents so
-        # low similarity scores are expected and do not indicate a real problem.
         unknowns = [spk for spk, name in mapping.items() if name == "Unknown"]
         low_conf = [spk for spk, sim in scores.items()
                     if mapping.get(spk) != "Unknown" and sim < REVIEW_THRESHOLD]
-        if (unknowns or low_conf) and _character_cast(mp3):
+
+    # 3. Save labeled transcript (before review gate so the file is available to inspect)
+    vtt_path: Optional[Path] = None
+    if not args.dry_run:
+        save_labeled_transcript(mp3, segments, speaker_turns)
+        vtt_path = mp3.with_suffix(".vtt")
+
+    # Review gate — flag unknown or low-confidence speakers and stop for evaluation.
+    # Skipped for 840-bit / character-voice segments: hosts use fake accents so
+    # low similarity scores are expected and do not indicate a real problem.
+    if not args.no_diarize and (unknowns or low_conf):
+        if _character_cast(mp3):
             print("  Note: character/bit segment — low speaker scores expected, skipping review gate.", flush=True)
-        elif unknowns or low_conf:
+        else:
             print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
             for spk in unknowns:
                 print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})", flush=True)
             for spk in low_conf:
                 print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})", flush=True)
-            print("  Review the transcript before patching Transistor.", flush=True)
+            txt_path = mp3.with_suffix(".txt")
+            print(f"  Review transcript: {txt_path}", flush=True)
             ans = input("  Continue anyway? [y/N] ").strip().lower()
             if ans not in ("y", "yes"):
-                print("  Stopped for evaluation. Local transcript files saved (if not --dry-run).", flush=True)
+                print(f"  Stopped. Transcript saved to: {txt_path}", flush=True)
                 sys.exit(0)
-
-    # 3. Save labeled transcript
-    vtt_path: Optional[Path] = None
-    if not args.dry_run:
-        save_labeled_transcript(mp3, segments, speaker_turns)
-        vtt_path = mp3.with_suffix(".vtt")
 
     # 4. Find Transistor episode
     ep = None
