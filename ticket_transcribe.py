@@ -168,7 +168,7 @@ Your job: produce a JSON response with:
    Show what makes THIS episode specific — not just who's on it, but what they're actually debating or doing.
    Example: "Touchdown Bros reacting to the Eagles' win over the Cowboys."
    Example: "Corby shelters in a closet during a Florida tornado warning while Bob audits his household staff."
-   Example: "Sean and Mino bring in two journalists to talk Cowboys, then spend comparable time debating whether egg salad counts as a sandwich."
+   Example: "Sean and Mino debate egg salad with the same gravity reserved for Cowboys coverage."
    Do NOT list topics or guests generically. Do NOT describe segment format.
    Do NOT use em dashes. No earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
