@@ -162,13 +162,16 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: One sentence. Dry and specific, with light sarcasm. Focus on the content, not the people.
-   Do NOT name hosts. Describe what's being debated, the bit, the story, or the argument.
-   Example: "Touchdown Bros reacting to the Eagles' win over the Cowboys."
-   Example: "Corby shelters in a closet during a Florida tornado warning while someone audits the household staff."
-   Example: "Egg salad debated with the same gravity reserved for Cowboys coverage."
-   Do NOT list topics or guests generically. Do NOT describe segment format.
-   Do NOT use em dashes. No earnest praise.
+1. description: One or two sentences. Conversational, specific, light sarcasm when it fits naturally.
+   Focus on the content itself, not the format. Do NOT name hosts (they're in the tags).
+   These are real examples of the target style:
+     "Tony and Jimmy are mad that Dallas beat Philly on November 8, 2009."
+     "The Touchdown Bros celebrate Philly and Thanksgiving."
+     "Tony and Jimmy are upset that the Eagles lost."
+     "It's Eagles week."
+     "Corby gets caught in a tornado warning alone in a Florida rental, shelters in a closet, and texts the group."
+     "Egg salad debated with the same gravity reserved for Cowboys coverage."
+   Short is fine. Do NOT list topics. Do NOT describe segment format. No em dashes. No earnest praise.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
    just logged for review. Keep these to truly notable Ticket-relevant content only.
