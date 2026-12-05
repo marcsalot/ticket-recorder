@@ -94,6 +94,15 @@ SEGMENTS: dict[str, dict] = {
         "min_minutes": 0,
         "max_minutes": 45,
     },
+    "boymusic": {
+        "name": "Boy Music",
+        "show": "The Invasion",
+        "start": HERE / "stings" / "boy_music_start.mp3",
+        "end":   None,
+        "cut_minutes": 25,      # adjust once duration is confirmed
+        "min_minutes": 0,
+        "max_minutes": 60,
+    },
 }
 
 
