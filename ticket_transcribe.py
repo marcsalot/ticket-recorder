@@ -341,6 +341,8 @@ CHARACTER_SEGMENTS: dict[str, list[str]] = {
     # Scoops Callahan (Tom Gribble): Sweet Spot character bit
     "scoops": ["Scoops Callahan"],
     "calahan": ["Scoops Callahan"],  # covers the common filename misspelling
+    # Picks with Friends: George Dunham plays Moose; also has an intro jingle (expected Unknown)
+    "pwf": ["Moose"],
     # Add more as characters are enrolled:
     # "marge":    ["Marge Schwimdiddler"],
     # "ribby":    ["Ribby Paultz"],
@@ -366,6 +368,8 @@ CHARACTER_ALIASES: dict[str, dict[str, str]] = {
     # Tom Gribble characters
     "scoops":                    {"Tom Gribble": "Scoops Callahan"},
     "calahan":                   {"Tom Gribble": "Scoops Callahan"},
+    # Picks with Friends
+    "pwf":                       {"George Dunham": "Moose"},
 }
 
 
