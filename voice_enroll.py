@@ -382,6 +382,9 @@ def main():
     if char_profiles:
         save_char_profiles(char_profiles)
     print("\nEnrollment complete.")
+    if (Path(__file__).parent / "harvest_log.json").exists():
+        print("Note: this rebuilt profiles from scratch and dropped harvested samples.")
+        print("      Re-add them with:  python3 voice_harvest.py --replay --apply")
 
 
 if __name__ == "__main__":

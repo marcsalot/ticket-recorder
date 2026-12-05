@@ -500,6 +500,62 @@ Profiles stored in `~/ticket-recorder/voice_profiles.json`.
 
 ---
 
+## Voice Harvest — learn from corrected transcripts
+
+After you fix speaker labels in a `.vtt`, harvest it. The script takes each speaker's longest
+uninterrupted stretches (15–45s, edges trimmed), embeds them, and folds the clean ones into
+`voice_profiles.json` (hosts) or `character_profiles.json` (multi-character bits).
+
+Only harvest transcripts whose labels you have actually checked — bad labels teach bad profiles.
+
+### Preview (dry-run, writes nothing)
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_harvest.py '{{path/to/corrected.vtt}}'"
+```
+
+### Apply
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_harvest.py '{{path/to/corrected.vtt}}' --apply"
+```
+
+Reading the report:
+
+- `✓ ok` / `✓ new` — window accepted (`new` creates a profile for a speaker not yet enrolled)
+- `✗ sounds like X` — rejected: closer to X's profile than the labelled speaker's. Usually a
+  mislabel or crosstalk — worth listening to that timestamp.
+- `✗ outlier` — too far from the speaker's own profile (bad audio, character voice, etc.)
+- **Accuracy table** — each window classified with current vs. updated profiles
+  (leave-one-out). `--apply` refuses if the total drops; `--force` overrides.
+- **⚠ Profiles moving closer together** — two voices becoming harder to tell apart. Watch these.
+
+Safety: profiles are backed up to `backups/` before every write, and every window is logged in
+`harvest_log.json` so it's never harvested twice.
+
+### Re-check a transcript after fixing more labels
+
+Windows already in the log are skipped. After correcting a rejected label, re-run with `--recheck`.
+
+### After a full `voice_enroll.py` re-run
+
+Full re-enrollment rebuilds profiles from `HOST_SOURCES` and drops harvested samples. Re-add them
+(uses stored embeddings, no audio needed):
+
+```shell
+/bin/bash -c "export PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin; cd ~/ticket-recorder && python3 -W ignore voice_harvest.py --replay --apply"
+```
+
+### Roll back
+
+```shell
+ls ~/ticket-recorder/backups/
+cp ~/ticket-recorder/backups/voice_profiles.{{stamp}}.json ~/ticket-recorder/voice_profiles.json
+cp ~/ticket-recorder/backups/character_profiles.{{stamp}}.json ~/ticket-recorder/character_profiles.json
+```
+
+---
+
 ## Backfill Tags — Retroactive Tagging
 
 Applies current `AUTO_TAG_RULES` to all existing Transistor Archive episodes.

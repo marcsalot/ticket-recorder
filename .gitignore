@@ -16,3 +16,6 @@ __pycache__/
 # Editor
 .vscode/
 .idea/
+
+# Voice profile backups written by voice_harvest.py
+backups/
