@@ -894,10 +894,11 @@ def main():
         if aliases:
             renamed: list[str] = []
             for t in speaker_turns:
-                if t["speaker_name"] in aliases:
-                    t["speaker_name"] = aliases[t["speaker_name"]]
-                    if aliases[t["speaker_name"]] not in renamed:
-                        renamed.append(aliases[t["speaker_name"]])
+                new_name = aliases.get(t["speaker_name"])
+                if new_name:
+                    t["speaker_name"] = new_name
+                    if new_name not in renamed:
+                        renamed.append(new_name)
             for spk_id in list(mapping):
                 if mapping[spk_id] in aliases:
                     mapping[spk_id] = aliases[mapping[spk_id]]
