@@ -63,9 +63,11 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
                          ("The Sweet Spot/Afternoon Jub 20261201.mp3",          51, 180)],  # confirmed at 0:51
     "Craig Miller":     [("The Musers/Odeck 20261124.mp3",          523, 544)],
     # Invasion hosts
-    "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81)],
+    "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81),
+                         ("The Invasion/Boy Music 20261203.mp3",      197, 206)],  # 3:17-3:26, softer register confirmed by ear 12/5/26
     "Matt McClearin":   [("The Invasion/Boy Music 20261029.mp3",      35,  90),
                          ("The Invasion/White People Land 20261201.mp3", 334, 420)],
+    "Travis":           [("The Invasion/Am I the Jerk 20261203.mp3", 120.8, 127.5)],  # confirmed 2:00.8 — short, improve when better source found
     # Sweet Spot
     "Sean Bass":        [("The Sweet Spot/Rent Free 20261118.mp3",                4,  69),
                          ("The Sweet Spot/Afternoon Jub 20261201.mp3",          56, 180)],  # confirmed at 0:56
