@@ -51,7 +51,7 @@ import voice_enroll as ve  # noqa: E402  (loads credentials + profile paths)
 HARVEST_LOG = HERE / "harvest_log.json"
 BACKUP_DIR = HERE / "backups"
 ID_THRESHOLD = 0.45            # same as ticket_transcribe.py
-SKIP_LABELS = {"", "unknown", "(none)"}
+SKIP_LABELS = {"", "unknown", "(none)", "clip"}   # "Clip" = audio clips, not a voice to learn
 MIN_AUDIO_SEC = 3.0            # never embed less than this
 
 _TS_RE = re.compile(
@@ -342,7 +342,8 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="Apply even if accuracy drops")
     ap.add_argument("--replay", action="store_true",
                     help="Re-add logged harvested windows missing from profiles (after voice_enroll.py)")
-    ap.add_argument("--recheck", action="store_true", help="Re-evaluate windows already in the log")
+    ap.add_argument("--recheck", action="store_true",
+                    help="Re-evaluate previously rejected windows (e.g. after fixing their labels)")
     ap.add_argument("--min-sec", type=float, default=15, help="Shortest usable run (default 15s)")
     ap.add_argument("--max-sec", type=float, default=45, help="Longest window to embed (default 45s)")
     ap.add_argument("--trim", type=float, default=1.0, help="Seconds trimmed off each run edge")
@@ -400,7 +401,15 @@ def main() -> None:
         if not vtt.exists() or not audio.exists():
             sys.exit(f"Missing file: {vtt if not vtt.exists() else audio}")
         ws = select_windows(vtt, audio, args, char_names)
-        fresh = [w for w in ws if args.recheck or w.key not in log]
+
+        def done(w: Window) -> bool:
+            rec = log.get(w.key)
+            if rec is None:
+                return False
+            # --recheck revisits rejections only; accepted windows are already in a profile
+            return rec.get("verdict") in ("ok", "new") if args.recheck else True
+
+        fresh = [w for w in ws if not done(w)]
         skipped = len(ws) - len(fresh)
         print(f"{vtt.name}: {len(fresh)} window(s) from "
               f"{len({w.speaker for w in fresh})} speaker(s)"
