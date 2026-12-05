@@ -59,6 +59,7 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28),
                          ("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 43.8, 68.1)],  # 0:43-1:08 confirmed by ear 12/5/26
     "Announcer":        [("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 68.4, 81.7)],  # 1:08-1:21 station announcer confirmed 12/5/26
+    "Trifecta Intro":   [("The Hardline/Trifecta 20261203.mp3",              0,    7)],  # 0:00-0:07 segment jingle confirmed 12/5/26
     # Musers hosts (best windows from scan)
     # Musers — re-attributed 2026-12-05. The old sources were rotated: Odeck 11/24 0:01 is
     # Craig's intro read ("...observation deck with Gordo") and 0:22 is Gordon ("Thank you,
@@ -83,6 +84,7 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     # Work in Progress
     "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180),
                          ("The Sweet Spot/Montys Grabber Hand 20261203.mp3",  95, 116)],  # 1:35-1:56 McKinney promo confirmed 12/5/26
+    "Pat from Sales":  [("The Hardline/Hardline Helpline 20261203.mp3", 166, 240)],  # Indiana monologue confirmed 2:46–4:00
     "Ham":              [("The Hardline/WTDS 20261130.mp3",           50,  58),
                          ("The Hardline/Snake Pit 20261202.mp3",        7.7,  9.3)],  # "frankel and frankel" confirmed
     "DJ":               [("The Hardline/WTDS 20261130.mp3",          200, 240),
