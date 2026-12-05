@@ -56,7 +56,9 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     # Hardline regulars
     "Kevin Landrum":    [("The Hardline/WTDS 20261124.mp3",          31,  70),
                          ("The Sweet Spot/Rent Free 20261202.mp3",    75, 105)],
-    "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28)],
+    "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28),
+                         ("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 43.8, 68.1)],  # 0:43-1:08 confirmed by ear 12/5/26
+    "Announcer":        [("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 68.4, 81.7)],  # 1:08-1:21 station announcer confirmed 12/5/26
     # Musers hosts (best windows from scan)
     # Musers — re-attributed 2026-12-05. The old sources were rotated: Odeck 11/24 0:01 is
     # Craig's intro read ("...observation deck with Gordo") and 0:22 is Gordon ("Thank you,
@@ -79,13 +81,12 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "Sean Bass":        [("The Sweet Spot/Rent Free 20261118.mp3",                4,  69),
                          ("The Sweet Spot/Afternoon Jub 20261201.mp3",          56, 180)],  # confirmed at 0:56
     # Work in Progress
-    "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180)],
+    "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180),
+                         ("The Sweet Spot/Montys Grabber Hand 20261203.mp3",  95, 116)],  # 1:35-1:56 McKinney promo confirmed 12/5/26
     "Ham":              [("The Hardline/WTDS 20261130.mp3",           50,  58),
                          ("The Hardline/Snake Pit 20261202.mp3",        7.7,  9.3)],  # "frankel and frankel" confirmed
     "DJ":               [("The Hardline/WTDS 20261130.mp3",          200, 240),
                          ("The Hardline/Snake Pit 20261202.mp3",       32,  90)],   # confirmed by ear 12/4/26
-    # Invasion guest — brief appearance confirmed 12/5/26; expand with longer samples when available
-    "Travis":           [("The Invasion/Chore Talk 20261203.mp3",     404, 406)],  # ~6:44 "It feels like the old school way" (2s — enroll when longer sample available)
 }
 
 # 840-bit character voices — full-file enrollment (end=0 means full file).
