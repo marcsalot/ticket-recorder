@@ -72,10 +72,11 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     # Work in Progress
     "Monty":            [("The Hardline/WTDS 20261130.mp3",          142, 180)],
     "Ham":              [("The Hardline/WTDS 20261130.mp3",           50,  58),
-                         ("The Hardline/ENews 20261202.mp3",           9.0, 10.5),   # "All-pro foundation repair"
                          ("The Hardline/Snake Pit 20261202.mp3",        7.7,  9.3)],  # "frankel and frankel" confirmed
     "DJ":               [("The Hardline/WTDS 20261130.mp3",          200, 240),
                          ("The Hardline/Snake Pit 20261202.mp3",       32,  90)],   # confirmed by ear 12/4/26
+    # Invasion guest — brief appearance confirmed 12/5/26; expand with longer samples when available
+    "Travis":           [("The Invasion/Chore Talk 20261203.mp3",     404, 406)],  # ~6:44 "It feels like the old school way" (2s — enroll when longer sample available)
 }
 
 # 840-bit character voices — full-file enrollment (end=0 means full file).
