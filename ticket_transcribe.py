@@ -81,7 +81,7 @@ def find_transistor_episode(mp3_path: Path) -> Optional[dict]:
     keywords = [kw for kw in re.sub(r'[_\-]', ' ', keywords_raw).split() if len(kw) > 3]
 
     # Also resolve filename aliases used by segment_post (odeck → observation deck)
-    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister"}
+    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister", "pwf": "picks with friends"}
     expanded = set(keywords)
     for kw in keywords:
         if kw in ALIASES:
@@ -251,11 +251,12 @@ CONFIRMED_TAGS: set[str] = {
     "The Sweet Spot", "Sweet Spot", "Work in Progress", "BaD Radio", "BaD", "The Rant", "Rant",
     # Personalities
     "Gordon Keith", "George Dunham", "Craig Miller", "Corby Davidson", "Bob Sturm",
-    "Dave Lane", "Donovan Lewis", "Matt McClearin", "Sean Bass", "Mino", "Monty", "DJ",
+    "Dave Lane", "Donovan Lewis", "Matt McClearin", "Travis", "Sean Bass", "Mino", "Monty", "DJ",
     "Mike Rhyner", "Greg Williams", "Dan McDowell", "Tom Gribble",
     # Segments
     "observation deck", "ebrake", "nit brake", "wtds", "snake pit", "hardline helpline",
     "trifecta", "Afternoon Jub", "Rent Free", "birdhouse", "am i the jerk", "boy music",
+    "picks with friends",
     "ham radio", "friday fun", "friday frivolity", "gordo goes wireless", "the ramp",
     "bobs world", "daveland", "the list", "show & tell", "wip around", "stumpin",
     "soaking wednesday", "dog talk", "road trip talk", "audio depot", "sweet spot cinema",
@@ -319,6 +320,7 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
     ([r"muse in the news"], "muse in the news"),
     (["concert calendar"], "concert calendar"),
     (["nit brake", "nit break"], "nit brake"),
+    ([r"picks with friends", r"\bpwf\b"], "picks with friends"),
     ([r"da news", r"\bda news\b"], "da news"),
 ]
 
@@ -797,13 +799,31 @@ def main():
         print(f"\n── Using existing transcript: {mp3.name} ──", flush=True)
         print(f"  VTT:  {vtt_path}", flush=True)
         print(f"  Text: {txt_path}", flush=True)
-        # Strip speaker labels from .txt so Claude gets clean prose
+        # Build a speaker-labeled transcript for Claude so it knows who says what.
+        # The .txt format is:
+        #   [M:SS.ss] Speaker Name:
+        #     text line
+        # We convert this to "Speaker Name: text" paragraphs, preserving attribution.
         raw_lines = txt_path.read_text(encoding="utf-8").splitlines()
-        plain = " ".join(
-            line.strip()
-            for line in raw_lines
-            if line.strip() and not line.startswith("[")
-        )
+        labeled_parts: list[str] = []
+        current_speaker = ""
+        current_text: list[str] = []
+        def _flush_speaker() -> None:
+            if current_text:
+                prefix = f"{current_speaker}: " if current_speaker else ""
+                labeled_parts.append(prefix + " ".join(t.strip() for t in current_text if t.strip()))
+                current_text.clear()
+        for line in raw_lines:
+            if line.startswith("[") and line.rstrip().endswith(":"):
+                _flush_speaker()
+                # Extract speaker name from "[M:SS.ss] Speaker Name:"
+                current_speaker = re.sub(r'^\[.*?\]\s*', '', line).rstrip(':').strip()
+            else:
+                current_text.append(line)
+        _flush_speaker()
+        plain = "\n".join(labeled_parts)
+        # Also keep plain (unlabeled) version for tag extraction which uses keyword matching
+        plain_unl = " ".join(l.strip() for l in raw_lines if l.strip() and not l.startswith("["))
         # Find / patch Transistor
         ep = None
         existing_tags: list[str] = []
@@ -821,7 +841,7 @@ def main():
                 print(f"  Found: {ep['attributes']['title']} (ID {ep['id']})", flush=True)
             else:
                 print("  No matching Transistor episode found — use --episode-id to specify", flush=True)
-        transcript_tags = extract_tags_from_transcript(plain, existing_tags)
+        transcript_tags = extract_tags_from_transcript(plain_unl, existing_tags)
         if transcript_tags:
             print(f"  Tags from transcript: {transcript_tags}", flush=True)
         description, llm_confirmed, llm_suggestions = "", [], []

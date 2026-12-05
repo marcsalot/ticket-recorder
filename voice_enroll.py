@@ -62,6 +62,8 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "George Dunham":    [("The Musers/Odeck 20261124.mp3",                      22,  54),
                          ("The Sweet Spot/Afternoon Jub 20261201.mp3",          51, 180)],  # confirmed at 0:51
     "Craig Miller":     [("The Musers/Odeck 20261124.mp3",          523, 544)],
+    # Former hosts / guests
+    "Norm Hitzges":     [("The Invasion/Boy Music 20261203.mp3",        0,  18)],  # Mozart quote opener confirmed 12/5/26 — short, expand when longer sample found
     # Invasion hosts
     "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81),
                          ("The Invasion/Boy Music 20261203.mp3",      197, 206)],  # 3:17-3:26, softer register confirmed by ear 12/5/26
