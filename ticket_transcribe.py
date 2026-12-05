@@ -263,7 +263,7 @@ CONFIRMED_TAGS: set[str] = {
     "the rant revival", "c.u.n.t.", "fun time for the disabled", "sam gannon", "gordos corner",
     "fun with country music", "grapefest", "eye on", "craig goes to", "e-news",
     "concert calendar", "muse in the news", "scattershooting", "people say the darndest things",
-    "frank caliendo", "you're an ass if", "white people land",
+    "frank caliendo", "you're an ass if", "white people land", "da news",
     # Characters (840-bit)
     "840 bit", "marge schwimdiddler", "ribby paultz", "generic youth minister",
     "norm & the goose", "skinlonnen", "touchdown bros", "dirty doug out",
@@ -319,6 +319,7 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
     ([r"muse in the news"], "muse in the news"),
     (["concert calendar"], "concert calendar"),
     (["nit brake", "nit break"], "nit brake"),
+    ([r"da news", r"\bda news\b"], "da news"),
 ]
 
 
@@ -343,6 +344,36 @@ CHARACTER_SEGMENTS: dict[str, list[str]] = {
     # "ribby":    ["Ribby Paultz"],
     # "fake jerry": ["Fake Jerry Jones"],
 }
+
+
+# Filename keywords → {host_real_name: character_name} speaker relabeling.
+# When a known character bit is identified, the diarizer correctly matches the
+# host's voice but the transcript should label those turns with the character
+# name instead. Add an entry here whenever you confirm who plays whom.
+CHARACTER_ALIASES: dict[str, dict[str, str]] = {
+    # Craig Miller characters
+    "fake brian schottenheimer": {"Craig Miller": "Fake Brian Schottenheimer"},
+    # Gordon Keith characters
+    "fake jerry":                {"Gordon Keith": "Fake Jerry Jones"},
+    "fake tiger":                {"Gordon Keith": "Fake Tiger"},
+    "fake jason kidd":           {"Gordon Keith": "Fake Jason Kidd"},
+    # George Dunham characters
+    "fake mike mccarthy":        {"George Dunham": "Fake Mike McCarthy"},
+    "fake stephen jones":        {"George Dunham": "Fake Stephen Jones"},
+    "fake luka":                 {"George Dunham": "Fake Luka"},
+    # Tom Gribble characters
+    "scoops":                    {"Tom Gribble": "Scoops Callahan"},
+    "calahan":                   {"Tom Gribble": "Scoops Callahan"},
+}
+
+
+def _character_aliases(mp3_path: Path) -> dict[str, str]:
+    """Return {host_name: character_name} aliases for this file, or {} if none."""
+    key = mp3_path.stem.lower()
+    for kw, aliases in CHARACTER_ALIASES.items():
+        if kw in key:
+            return aliases
+    return {}
 
 
 def _character_cast(mp3_path: Path) -> Optional[list[str]]:
@@ -833,6 +864,21 @@ def main():
         unknowns = [spk for spk, name in mapping.items() if name == "Unknown"]
         low_conf = [spk for spk, sim in scores.items()
                     if mapping.get(spk) != "Unknown" and sim < REVIEW_THRESHOLD]
+
+        # Apply character aliases: rename host labels to character names for known bits
+        aliases = _character_aliases(mp3)
+        if aliases:
+            renamed: list[str] = []
+            for t in speaker_turns:
+                if t["speaker_name"] in aliases:
+                    t["speaker_name"] = aliases[t["speaker_name"]]
+                    if aliases[t["speaker_name"]] not in renamed:
+                        renamed.append(aliases[t["speaker_name"]])
+            for spk_id in list(mapping):
+                if mapping[spk_id] in aliases:
+                    mapping[spk_id] = aliases[mapping[spk_id]]
+            if renamed:
+                print(f"  Character aliases applied: {aliases}", flush=True)
 
     # 3. Save labeled transcript (before review gate so the file is available to inspect)
     vtt_path: Optional[Path] = None
