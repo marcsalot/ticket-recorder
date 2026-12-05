@@ -465,14 +465,17 @@ Profiles stored in `~/ticket-recorder/voice_profiles.json`.
 | Dave Lane | Hardline | — | Daveland 20260803, 0:30–1:30 |
 | Kevin Landrum | Hardline | 0.53 | WTDS 20261124, 0:31–1:10 |
 | EA | Hardline | — | WTDS 20261124, 0:12–0:28 |
-| Gordon Keith | Musers | 0.91 | Odeck 20261124, 0:01–0:21 |
-| George Dunham | Musers | 0.97 | Odeck 20261124, 0:22–0:54 |
-| Craig Miller | Musers | 0.75 | Odeck 20261124, 8:43–9:04 |
+| Gordon Keith | Musers | — | Odeck 20261124, 0:22–0:54; Odeck 20261130, 0:54–2:50 |
+| George Dunham | Musers | — | Afternoon Jub 20261201, 0:51–3:00 |
+| Craig Miller | Musers | — | Odeck 20261124, 0:01–0:21; Odeck 20261130, 0:00–0:21; Touchdown Bros 20261201, 0:00–0:17 |
 | Donovan Lewis | Invasion | 0.98 | Birdhouse 20261118, 0:30–1:21 |
 | Matt McClearin | Invasion | 0.75 | Boy Music 20261029, 0:35–1:30 |
 | Sean Bass | Sweet Spot | 0.96 | Rent Free 20261118, 0:04–1:09 |
 | Mino | Sweet Spot | 0.57 | Rent Free 20261118, 7:05–8:00 |
 | Peter Welpton | Guest | — | CQH 20261124, 0:10–0:50 |
+
+> Musers sources were re-attributed 12/5/26 — the original Gordon/George/Craig windows were rotated
+> (Craig reads the Odeck intro; Gordon answers "Thank you, Miller-Man"). See `HOST_SOURCES` in `voice_enroll.py`.
 
 ### View current profiles
 

@@ -58,10 +58,15 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
                          ("The Sweet Spot/Rent Free 20261202.mp3",    75, 105)],
     "EA":               [("The Hardline/WTDS 20261124.mp3",          12,  28)],
     # Musers hosts (best windows from scan)
-    "Gordon Keith":     [("The Musers/Odeck 20261124.mp3",            1,  21)],
-    "George Dunham":    [("The Musers/Odeck 20261124.mp3",                      22,  54),
-                         ("The Sweet Spot/Afternoon Jub 20261201.mp3",          51, 180)],  # confirmed at 0:51
-    "Craig Miller":     [("The Musers/Odeck 20261124.mp3",          523, 544)],
+    # Musers — re-attributed 2026-12-05. The old sources were rotated: Odeck 11/24 0:01 is
+    # Craig's intro read ("...observation deck with Gordo") and 0:22 is Gordon ("Thank you,
+    # Miller-Man"). Verified by cross-similarity against clips you confirmed by ear.
+    "Gordon Keith":     [("The Musers/Odeck 20261124.mp3",           22,  54),
+                         ("The Musers/Odeck 20261130.mp3",           54, 170)],
+    "George Dunham":    [("The Sweet Spot/Afternoon Jub 20261201.mp3", 51, 180)],  # confirmed at 0:51
+    "Craig Miller":     [("The Musers/Odeck 20261124.mp3",            1,  21),
+                         ("The Musers/Odeck 20261130.mp3",            0,  21),
+                         ("The Musers/Touchdown Bros 20261201.mp3",   0,  17)],  # confirmed
     # Former hosts / guests
     "Norm Hitzges":     [("The Invasion/Boy Music 20261203.mp3",        0,  18)],  # Mozart quote opener confirmed 12/5/26 — short, expand when longer sample found
     # Invasion hosts
