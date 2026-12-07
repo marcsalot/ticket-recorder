@@ -81,7 +81,7 @@ def find_transistor_episode(mp3_path: Path) -> Optional[dict]:
     keywords = [kw for kw in re.sub(r'[_\-]', ' ', keywords_raw).split() if len(kw) > 3]
 
     # Also resolve filename aliases used by segment_post (odeck → observation deck)
-    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister", "pwf": "picks with friends"}
+    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister", "pwf": "picks with friends", "mitn": "muse in the news"}
     expanded = set(keywords)
     for kw in keywords:
         if kw in ALIASES:
@@ -162,25 +162,14 @@ CONFIRMED TAG TAXONOMY (use exact spelling from this list):
 {tag_list}
 
 Your job: produce a JSON response with:
-1. description: One or two sentences. Conversational, specific, light sarcasm when it fits naturally.
-   Focus on the content itself. Minimize host names — lead with what's being discussed, not who's discussing it.
-   These are real examples of the target style:
-     "Tony and Jimmy are mad that Dallas beat Philly on November 8, 2009."
-     "The Touchdown Bros celebrate Philly and Thanksgiving."
-     "Tony and Jimmy are upset that the Eagles lost."
-     "It's Eagles week."
-     "Jerry is not happy about Dallas losing on Thanksgiving but he's also not sober."
-     "Corby gets caught in a tornado warning alone in a Florida rental, shelters in a closet, and texts the group."
-     "During the cold open, Corby suddenly realizes it's his wedding anniversary."
-     "Fake Bruce Levine is back, less intelligible than ever."
-     "An earlier iteration of the Big Ass Rapper List."
-     "It's so hard to say goodbye to Grubes."
-     "E.A. makes another animal sound."
-     "Mouth fart talk."
-     "Holiday food, talking dogs."
-     "Breaking a six pack, fantasy hockey."
-     "Dan Hicks and Mike Ditka."
-   Short is fine. Do NOT list topics. Do NOT describe segment format. No em dashes. No earnest praise.
+1. description: A comma-separated list of the specific stories and topics covered.
+   NEVER name the segment, the show, or the hosts at the top — do not start with "The crew discusses",
+   "Gordon and Craig cover", "The Observation Deck", or anything like that.
+   Jump straight into the content. Be specific — name the actual thing, not the category.
+   Use "and" before the final item. Light sarcasm when it fits.
+   Target style (this is a real Observation Deck description, use it as your model):
+     "Japanese anti-diarrhea underwear called Omapon designed for year-end parties, George’s legendary story about being hand-fed a chili dog by Jerry Jones in the back of a New Orleans police car, Facebook Marketplace finds including a stolen NASA lunar rover wheel, and a debate about whether buying used items online is worth the hassle."
+   No em dashes. No earnest praise. No preamble.
 2. confirmed_tags: tags from the CONFIRMED TAXONOMY that apply to this transcript (exact spelling required)
 3. new_suggestions: topics NOT in the confirmed list worth noting — these will NOT be auto-applied,
    just logged for review. Keep these to truly notable Ticket-relevant content only.
@@ -211,7 +200,7 @@ def summarize_with_claude(transcript: str, existing_tags: list[str]) -> tuple[st
             transcript = " ".join(words[:8000]) + "… [truncated]"
         msg = client.messages.create(
             model="claude-haiku-4-5",
-            max_tokens=300,
+            max_tokens=400,
             system=build_system_prompt(CONFIRMED_TAGS),
             messages=[{
                 "role": "user",
@@ -252,6 +241,7 @@ CONFIRMED_TAGS: set[str] = {
     # Personalities
     "Gordon Keith", "George Dunham", "Craig Miller", "Corby Davidson", "Bob Sturm",
     "Dave Lane", "Donovan Lewis", "Matt McClearin", "Travis", "Sean Bass", "Mino", "Monty", "DJ",
+    "Pat from Sales",
     "Mike Rhyner", "Greg Williams", "Dan McDowell", "Tom Gribble",
     # Segments
     "observation deck", "ebrake", "nit brake", "wtds", "snake pit", "hardline helpline",

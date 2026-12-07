@@ -45,10 +45,10 @@ HERE = Path(__file__).resolve().parent
 
 # Segment names (normalised: lowercase, no punctuation/spaces) that transcribe by default
 TRANSCRIBE_BY_DEFAULT: set[str] = {
-    "enews", "enews", "cqh", "communityquickhits",
+    "enews", "enews", "cqh", "communityquickhits", "pwf", "pickswithfriends", "sendnews",
     "observationdeck", "odeck",
     "concertcalendar",
-    "museinthenews",
+    "museinthenews", "mitn",
     "therantrevival", "rantrevival",
     "cunt",
     "afternoonjub",
@@ -114,6 +114,8 @@ FILENAME_ALIASES: dict[str, str] = {
     r"\bFF\b": "Friday Fun",        # FF → Friday Fun (standalone abbreviation)
     r"\bGYM\b": "Generic Youth Minister",  # GYM → Generic Youth Minister
     r"\bCQH\b": "Community Quick Hits",      # CQH → Community Quick Hits
+    r"\bPWF\b": "Picks with Friends",          # PWF → Picks with Friends
+    r"\bMITN\b": "Muse in the News",           # MITN → Muse in the News
     r"\bEnews\b": "E-News",         # Enews → E-News in post title
 }
 
@@ -179,7 +181,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["enews", "e-news"],                                 ["e-news"],            []),
     (["scattershooting"],                                 ["scattershooting"],    []),
     (["concert calendar"],                                ["concert calendar"],   []),
-    (["muse in the news"],                                ["muse in the news"],   []),
+    (["muse in the news", "mitn"],                        ["muse in the news"],   []),
     (["birdhouse", "the bird house"],                     ["birdhouse", "Corby Davidson"], []),
     (["afternoon jub"],                                    ["Afternoon Jub", "George Dunham"], []),
     (["rent free"],                                        ["Rent Free"], []),
@@ -273,6 +275,8 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["greg williams"],                                    ["Greg Williams"],  []),
     (["dan mcdowell"],                                     ["Dan McDowell"],   []),
     (["cqh", "community quick hits"],                      ["community quick hits"], []),
+    (["pwf", "picks with friends"],                         ["picks with friends"],   []),
+    (["send news"],                                          ["send news"],            []),
 ]
 
 # ── Logging ───────────────────────────────────────────────────────────────────
@@ -1244,6 +1248,16 @@ def main() -> None:
         date_prompted_early = True
     else:
         date_prompted_early = False
+
+    # Optional subtitle — inserted between segment name and " - Show Date"
+    subtitle_raw = prompt("Subtitle (optional, Enter to skip)", "")
+    if subtitle_raw.strip():
+        sub = subtitle_raw.strip()
+        if " - " in default_title:
+            seg_part, rest = default_title.split(" - ", 1)
+            default_title = f"{seg_part}: {sub} - {rest}"
+        else:
+            default_title = f"{default_title}: {sub}"
 
     title = prompt("Title", default_title)
 
