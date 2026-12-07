@@ -60,6 +60,9 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
                          ("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 43.8, 68.1)],  # 0:43-1:08 confirmed by ear 12/5/26
     "Announcer":        [("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 68.4, 81.7)],  # 1:08-1:21 station announcer confirmed 12/5/26
     "Trifecta Intro":   [("The Hardline/Trifecta 20261203.mp3",              0,    7)],  # 0:00-0:07 segment jingle confirmed 12/5/26
+    "Friday Fun Intro":  [("The Hardline/Friday Fun 20261204.mp3",             0,   12)],  # 0:00-0:12 'I know you don't smoke weed' Friday movie quote confirmed 12/7/26
+    "Peter Welpton":    [("The Hardline/CQH 20261124.mp3",                    10,  50),   # original enrollment
+                         ("The Hardline/Friday Fun 20261204.mp3",              37,  52)],  # 0:37-0:52 Miller Lite read confirmed 12/7/26
     "Da News Intro":    [("The Invasion/Da News 20261204.mp3",              12,   22)],  # 0:12-0:22 jingle voiceover confirmed 12/7/26
     "Baldy":            [("The Invasion/Da News 20261204.mp3",              25,   28)],  # 0:25-0:28 'No, but he did wear an ascot' — short, expand when longer sample found
     "Cam Lafata":       [("The Sweet Spot/NIT Brake 20261204.mp3",         497, 504)],  # 8:17-8:24 confirmed by ear 12/7/26 — expand when longer sample found
