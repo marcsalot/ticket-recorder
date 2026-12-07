@@ -60,6 +60,8 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
                          ("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 43.8, 68.1)],  # 0:43-1:08 confirmed by ear 12/5/26
     "Announcer":        [("The Sweet Spot/Montys Grabber Hand 20261203.mp3", 68.4, 81.7)],  # 1:08-1:21 station announcer confirmed 12/5/26
     "Trifecta Intro":   [("The Hardline/Trifecta 20261203.mp3",              0,    7)],  # 0:00-0:07 segment jingle confirmed 12/5/26
+    "Da News Intro":    [("The Invasion/Da News 20261204.mp3",              12,   22)],  # 0:12-0:22 jingle voiceover confirmed 12/7/26
+    "Baldy":            [("The Invasion/Da News 20261204.mp3",              25,   28)],  # 0:25-0:28 'No, but he did wear an ascot' — short, expand when longer sample found
     # Musers hosts (best windows from scan)
     # Musers — re-attributed 2026-12-05. The old sources were rotated: Odeck 11/24 0:01 is
     # Craig's intro read ("...observation deck with Gordo") and 0:22 is Gordon ("Thank you,
@@ -131,13 +133,14 @@ CHARACTER_SOURCES: dict[str, list[tuple[str, float, float]]] = {
         ("The Musers/2025-10-26_Jesse the Usher – The Musers 10.23.2025.mp3",       0, 0),
         ("The Musers/2025-01-25_Jesse the Usher – The Musers 1.21.2025.mp3",        0, 0),
     ],
-    # Craig Miller characters
+    # Gordon Keith characters
     "Marge Schwimdiddler": [
         ("The Musers/2026-04-26_Marge Schwimdiddler – The Musers 4.24.2026.mp3",    0, 0),
         ("The Musers/2025-11-11_Marge Schwimdiddler – The Musers 11.7.2025.mp3",    0, 0),
         ("The Musers/2025-10-12_Marge Schwimdiddler – The Musers 10.8.2025.mp3",    0, 0),
         ("The Musers/2025-08-19_Marge Schwimdiddler – The Musers 8.14.2025.mp3",    0, 0),
         ("The Musers/2025-05-04_Marge Schwimdiddler – The Musers 4.30.2025.mp3",    0, 0),
+        ("The Musers/Marge 20261204.mp3",                                             0, 0),
     ],
     "Carlton Maxwell": [
         ("The Musers/Carlton Maxwell 20260603.mp3",                                 0, 0),

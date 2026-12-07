@@ -1250,7 +1250,7 @@ def main() -> None:
         date_prompted_early = False
 
     # Optional subtitle — inserted between segment name and " - Show Date"
-    subtitle_raw = prompt("Subtitle (optional, Enter to skip)", "")
+    subtitle_raw = prompt("Subtitle (topics/descriptor only — e.g. 'chili dog story and Japanese underwear')", "")
     if subtitle_raw.strip():
         sub = subtitle_raw.strip()
         if " - " in default_title:
