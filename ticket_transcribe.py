@@ -80,12 +80,21 @@ def find_transistor_episode(mp3_path: Path) -> Optional[dict]:
     keywords_raw = re.sub(r'\d{8}', '', stem_lower)  # strip the date
     keywords = [kw for kw in re.sub(r'[_\-]', ' ', keywords_raw).split() if len(kw) > 3]
 
-    # Also resolve filename aliases used by segment_post (odeck → observation deck)
-    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister", "pwf": "picks with friends", "mitn": "muse in the news"}
+    # Also resolve filename aliases used by segment_post (odeck → observation deck).
+    # Phrase aliases (values containing spaces) are kept as single search terms so they
+    # match as exact substrings in episode titles rather than splitting into loose words
+    # (e.g. "da news" stays intact so it won't accidentally match "send news").
+    ALIASES = {"odeck": "observation deck", "ebrake": "e-brake", "gym": "generic youth minister",
+               "pwf": "picks with friends", "mitn": "muse in the news", "danews": "da news"}
     expanded = set(keywords)
-    for kw in keywords:
+    # Also check the full normalized stem (catches short compound names like "da news"
+    # whose individual words are filtered out by the len > 3 guard above).
+    full_stem = re.sub(r'[^a-z0-9]', '', keywords_raw)
+    for kw in list(expanded) + ([full_stem] if full_stem and full_stem not in expanded else []):
         if kw in ALIASES:
-            expanded.update(ALIASES[kw].split())
+            alias = ALIASES[kw]
+            # Preserve phrases as single terms; split single-word expansions normally
+            expanded.update([alias] if ' ' in alias else alias.split())
     keywords = list(expanded)
 
     best: Optional[dict] = None
@@ -333,8 +342,9 @@ CHARACTER_SEGMENTS: dict[str, list[str]] = {
     "calahan": ["Scoops Callahan"],  # covers the common filename misspelling
     # Picks with Friends: George Dunham plays Moose; also has an intro jingle (expected Unknown)
     "pwf": ["Moose"],
+    # Marge Schwimdiddler (Gordon Keith)
+    "marge": ["Marge Schwimdiddler"],
     # Add more as characters are enrolled:
-    # "marge":    ["Marge Schwimdiddler"],
     # "ribby":    ["Ribby Paultz"],
     # "fake jerry": ["Fake Jerry Jones"],
 }
@@ -360,6 +370,8 @@ CHARACTER_ALIASES: dict[str, dict[str, str]] = {
     "calahan":                   {"Tom Gribble": "Scoops Callahan"},
     # Picks with Friends
     "pwf":                       {"George Dunham": "Moose"},
+    # Marge Schwimdiddler
+    "marge":                     {"Gordon Keith": "Marge Schwimdiddler"},
 }
 
 
@@ -914,25 +926,37 @@ def main():
             # but those entries may never dominate a full Whisper segment on overlap time,
             # so the transcript can be clean even when speaker_turns has Unknown entries.
             if vtt_path and vtt_path.exists():
-                unknown_in_output = "<v Unknown>" in vtt_path.read_text(encoding="utf-8")
+                vtt_text = vtt_path.read_text(encoding="utf-8")
+                unknown_in_output = "<v Unknown>" in vtt_text
+                # Low-conf speakers only need review if their identified label actually
+                # appears in the VTT (meaning their turns dominated at least one Whisper
+                # segment). If dominant_speaker_in always gave a different speaker more
+                # overlap, the low-conf label is absent from the output — no review needed.
+                low_conf_visible = [spk for spk in low_conf
+                                    if f"<v {mapping[spk]}>" in vtt_text]
             else:
                 # dry-run / VTT not written: fall back to speaker_turns
                 unknown_in_output = any(t["speaker_name"] == "Unknown" for t in speaker_turns)
-            if not unknown_in_output and not low_conf:
+                low_conf_visible = list(low_conf)
+            if not unknown_in_output and not low_conf_visible:
                 for spk in unknowns:
                     tc = _first_turns(spk, speaker_turns)
-                    print(f"  Note: {spk} unmatched (similarity ≤ {ID_THRESHOLD:.2f}), "
-                          f"absorbed by smoothing — diarization turns at: {tc}", flush=True)
+                    print(f"  Note: {spk} unmatched (similarity \u2264 {ID_THRESHOLD:.2f}), "
+                          f"absorbed \u2014 diarization turns at: {tc}", flush=True)
+                for spk in low_conf:
+                    tc = _first_turns(spk, speaker_turns)
+                    print(f"  Note: {spk} low-conf ({mapping[spk]} {scores[spk]:.2f}), "
+                          f"absorbed \u2014 diarization turns at: {tc}", flush=True)
                 print("  Transcript is clean, continuing.", flush=True)
             else:
                 print("\n  \u26a0\ufe0f  Speaker identification needs review:", flush=True)
                 for spk in unknowns:
-                    if any(t["speaker_name"] == "Unknown" for t in speaker_turns):
+                    if unknown_in_output:
                         tc = _first_turns(spk, speaker_turns)
-                        print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})  → first at: {tc}", flush=True)
-                for spk in low_conf:
+                        print(f"    {spk}: Unknown (no profile match above {ID_THRESHOLD:.2f})  \u2192 first at: {tc}", flush=True)
+                for spk in low_conf_visible:
                     tc = _first_turns(spk, speaker_turns)
-                    print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})  → first at: {tc}", flush=True)
+                    print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})  \u2192 first at: {tc}", flush=True)
                 txt_path = mp3.with_suffix(".txt")
                 print(f"  Review transcript: {txt_path}", flush=True)
                 ans = input("  Continue anyway? [y/N] ").strip().lower()

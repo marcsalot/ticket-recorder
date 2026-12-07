@@ -62,6 +62,7 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "Trifecta Intro":   [("The Hardline/Trifecta 20261203.mp3",              0,    7)],  # 0:00-0:07 segment jingle confirmed 12/5/26
     "Da News Intro":    [("The Invasion/Da News 20261204.mp3",              12,   22)],  # 0:12-0:22 jingle voiceover confirmed 12/7/26
     "Baldy":            [("The Invasion/Da News 20261204.mp3",              25,   28)],  # 0:25-0:28 'No, but he did wear an ascot' — short, expand when longer sample found
+    "Cam Lafata":       [("The Sweet Spot/NIT Brake 20261204.mp3",         497, 504)],  # 8:17-8:24 confirmed by ear 12/7/26 — expand when longer sample found
     # Musers hosts (best windows from scan)
     # Musers — re-attributed 2026-12-05. The old sources were rotated: Odeck 11/24 0:01 is
     # Craig's intro read ("...observation deck with Gordo") and 0:22 is Gordon ("Thank you,
