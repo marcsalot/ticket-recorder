@@ -742,3 +742,4 @@ brew install yt-dlp ffmpeg && yt-dlp --version && ffmpeg -version | head -1
 | Archive site source | `~/Dropbox/Projects/ticket-archive` (GitHub `marcsalot/ticket-archive`); deployed to `/var/www/ticket-archive/` |
 | Backfill unknowns cache | `~/ticket-recorder/backfill_unknowns.json` |
 | Segment auto-tag rules | `AUTO_TAG_RULES` in `segment_post.py` |
+| SoundCloud source | `https://soundcloud.com/theunticket/` |
