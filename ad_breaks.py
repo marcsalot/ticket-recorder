@@ -16,6 +16,7 @@ Usage:
   python3 ad_breaks.py show "~/Dropbox/TheTicket/Work in Progress 20261213.mp3"
   python3 ad_breaks.py cut  "<recording>.mp3" [--outdir DIR] [--trim-after 0] [--dry-run]
   python3 ad_breaks.py join "<recording>.mp3"        # cut, then concatenate parts → "<name> (no ads).mp3"
+                                                    # (each part kept as an in-order chapter + chapters.json)
   python3 ad_breaks.py batch ~/recordings [--days 2] [--join]   # every finished MP3 with cues, once
 
 Options:
@@ -175,7 +176,12 @@ def merge(spans: list[tuple[float, float, str]]) -> list[tuple[float, float, str
     return [tuple(x) for x in out]
 
 
-def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str]:
+def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str, float | None]:
+    """Return (ad spans, file duration, cue source, air_start).
+
+    air_start is the epoch time of file position 0 (recording start minus the connect burst),
+    so a position p aired at air_start + p. None when there's no sidecar header.
+    """
     dur = duration(rec)
     sidecar = args.cues or find_sidecar(rec)
     header = end = None
@@ -203,7 +209,8 @@ def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str]
         if "break" in lbl:
             a, b = a - args.trim_before, b + args.trim_after
         trimmed.append((max(0.0, a), min(dur, b), lbl))
-    return merge(trimmed), dur, source
+    air_start = header["wall"] - burst_seconds(header, end, dur) if header else None
+    return merge(trimmed), dur, source, air_start
 
 
 def content_parts(spans, dur: float, min_part: float) -> list[tuple[float, float]]:
@@ -257,19 +264,58 @@ def cut_parts(rec: Path, parts, out: Path, spans, source: str) -> list[Path]:
     return files
 
 
-def join_parts(rec: Path, files: list[Path], out: Path) -> Path:
+def chapter_title(i: int, src_start: float, air_start: float | None) -> str:
+    title = f"Part {i:02d}"
+    if air_start is not None:
+        aired = datetime.fromtimestamp(air_start + src_start, TIMEZONE)
+        title += f" · {aired.strftime('%I:%M %p').lstrip('0')}"
+    return title
+
+
+def join_parts(rec: Path, files: list[Path], out: Path, parts, air_start: float | None) -> Path:
+    """Concatenate the parts in order; each part becomes a chapter in the joined file.
+
+    Chapters are embedded as ID3 CHAP frames (shown by Overcast, Apple Podcasts, etc.) and also
+    written to chapters.json (Podcasting 2.0 format) for Transistor/the site.
+    """
     lst = out / "concat.txt"
     lst.write_text("".join(f"file '{f.as_posix()}'\n" for f in files))
+
+    chapters, pos = [], 0.0
+    for i, (f, (a, _)) in enumerate(zip(files, parts), 1):
+        length = duration(f)               # actual part length after cutting
+        chapters.append({"title": chapter_title(i, a, air_start), "start": pos, "end": pos + length,
+                         "file": f.name, "source_start": a})
+        pos += length
+
+    meta = out / "chapters.ffmeta"
+    lines = [";FFMETADATA1", f"title={rec.stem} (no ads)"]
+    for c in chapters:
+        lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(c['start'] * 1000)}",
+                  f"END={int(c['end'] * 1000)}", f"title={c['title']}"]
+    meta.write_text("\n".join(lines) + "\n")
+
     dst = out / f"{rec.stem} (no ads){rec.suffix}"
-    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
-                    "-i", str(lst), "-c", "copy", str(dst)], check=True)
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(meta),
+                    "-map", "0:a", "-map_metadata", "1", "-map_chapters", "1",
+                    "-c", "copy", "-id3v2_version", "3", str(dst)], check=True)
     lst.unlink()
+    meta.unlink()
+
+    (out / "chapters.json").write_text(json.dumps({
+        "version": "1.2.0",
+        "chapters": [{"startTime": round(c["start"], 3), "endTime": round(c["end"], 3),
+                      "title": c["title"]} for c in chapters],
+    }, indent=2, ensure_ascii=False))
     print(f"  joined → {dst}")
+    for c in chapters:
+        print(f"    {fmt(c['start']):>8}  {c['title']}")
     return dst
 
 
 def process(rec: Path, args, join: bool) -> bool:
-    spans, dur, source = detect(rec, args)
+    spans, dur, source, air_start = detect(rec, args)
     parts = content_parts(spans, dur, args.min_part)
     report(rec, spans, dur, source, parts)
     if not any("break" in s[2] for s in spans):
@@ -277,7 +323,7 @@ def process(rec: Path, args, join: bool) -> bool:
     out = outdir_for(rec, args)
     files = cut_parts(rec, parts, out, spans, source)
     if join:
-        join_parts(rec, files, out)
+        join_parts(rec, files, out, parts, air_start)
     return True
 
 
@@ -327,7 +373,7 @@ def main() -> None:
         batch(rec, args)
         return
     if args.command == "show" or args.dry_run:
-        spans, dur, source = detect(rec, args)
+        spans, dur, source, _ = detect(rec, args)
         report(rec, spans, dur, source, content_parts(spans, dur, args.min_part))
         return
     if not process(rec, args, args.command == "join"):
