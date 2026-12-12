@@ -97,7 +97,7 @@ POST_STATE_FILE     = Path("~/.segment_post_state.json").expanduser()
 # Keys are substrings matched (case-insensitive) against the Dropbox folder name.
 SHOW_DEFAULT_TAGS: dict[str, list[str]] = {
     "musers":            ["The Musers", "Musers", "Gordon Keith", "George Dunham", "Craig Miller", "KTCK"],
-    "wtds":              ["The Hardline", "Hardline", "Corby Davidson", "Bob Sturm", "Dave Lane", "KTCK", "DJ", "wtds"],
+    "wtds":              ["Corby Davidson", "Bob Sturm", "Dave Lane", "KTCK", "DJ", "wtds", "Sean Bass", "Mino", "Monty"],
     "hardline":          ["The Hardline", "Hardline", "Corby Davidson", "Bob Sturm", "Dave Lane", "KTCK"],
     "bad radio":         ["BaD Radio", "BaD", "Bob Sturm", "Dan McDowell", "Donovan Lewis", "KTCK"],
     "bad":               ["BaD Radio", "BaD", "Bob Sturm", "Dan McDowell", "Donovan Lewis", "KTCK"],
@@ -105,7 +105,7 @@ SHOW_DEFAULT_TAGS: dict[str, list[str]] = {
     "invasion":          ["The Invasion", "Invasion", "Donovan Lewis", "Matt McClearin", "KTCK"],
     "work in progress":  ["Work in Progress", "WIP", "DJ", "Monty", "KTCK"],
     "rant":               ["The Rant", "Rant", "Gordon Keith", "Dave Lane", "Corby Davidson", "KTCK"],
-    "cirque du sirois":   ["Cirque du Sirois", "KTCK"],
+    "cirque du sirois":   ["Cirque Du Sirois", "Mike Sirois", "Cash Sirois", "KTCK"],
 }
 DEFAULT_TAGS = ["The Ticket", "KTCK"]
 
@@ -248,6 +248,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["musical musers"],                                   ["musical musers"], []),
     (["infrastructure man"],                               ["infrastructure man", "840 bit"], []),
     (["gas cap louie"],                                    ["gas cap louie", "840 bit"],  []),
+    (["cirque du sirois"],                               ["cirque du sirois", "Mike Sirois", "Cash Sirois"], []),
     (["white elephant"],                                   ["white elephant"], []),
     (["fake michael dixon"],                               ["fake michael dixon", "840 bit"], []),
     (["fake bruce levine"],                               ["fake bruce levine", "840 bit"], []),
@@ -811,7 +812,8 @@ def parse_archive_filename(path: Path) -> tuple[str, str, Optional[datetime], bo
 
     # Determine show folder from first path component under DROPBOX_ROOT
     try:
-        rel_parts = path.relative_to(DROPBOX_ROOT).parts
+        # Ensure path is absolute for relative_to to work correctly
+        rel_parts = path.resolve().relative_to(DROPBOX_ROOT.resolve()).parts
         folder = rel_parts[0] if len(rel_parts) > 1 else ""
     except ValueError:
         folder = path.parent.name
