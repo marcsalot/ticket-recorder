@@ -35,6 +35,17 @@ STREAM_URL = (
     "https://playerservices.streamtheworld.com/api/livestream-redirect/KTCKAMAAC.aac"
 )
 
+# Ad-break cue capture: record the Triton "sideband" URL and save its cue points to
+# <recording>.cues.jsonl (see stream_cues.py / ad_breaks.py). Falls back to STREAM_URL
+# automatically if the sideband session can't be set up or keeps failing.
+CUES_ENABLED          = True
+CUES_MAX_FAILURES     = 3     # consecutive failed sideband recordings before using STREAM_URL
+try:
+    import stream_cues
+except Exception:             # noqa: BLE001 — never block recording on this
+    stream_cues = None
+_sideband_failures = 0
+
 # ── Defaults ──────────────────────────────────────────────────────────────────
 
 TIMEZONE            = ZoneInfo("America/Chicago")   # Dallas / Central Time
@@ -64,7 +75,7 @@ SHOW_SCHEDULE = [
     {"days": range(0, 5), "start": ( 6,  0), "end": ( 9,  0), "name": "The Musers",               "record": True},
     {"days": range(0, 5), "start": ( 9,  0), "end": (13,  0), "name": "The Invasion",             "record": True},
     {"days": range(0, 5), "start": (13,  0), "end": (15,  0), "name": "The Sweet Spot",           "record": True},
-    {"days": range(0, 5), "start": (14, 45), "end": (19,  0), "name": "The Hardline",             "record": True},
+    {"days": range(0, 5), "start": (14, 35), "end": (19,  0), "name": "The Hardline",             "record": True},
     {"days": range(0, 5), "start": (19,  0), "end": (21,  0), "name": "The Ticket Top 10",        "record": False},
     {"days": range(0, 5), "start": (21,  0), "end": (24,  0), "name": "Fox Sports Radio",         "record": False},
     # ── Saturday ─────────────────────────────────────────────────────────────
@@ -271,7 +282,7 @@ def make_output_path(output_dir: Path, show: str, start: datetime) -> Path:
 # ── ffmpeg ────────────────────────────────────────────────────────────────────
 
 
-def build_cmd(output_path: Path, duration_secs: int) -> list[str]:
+def build_cmd(output_path: Path, duration_secs: int, stream_url: str = STREAM_URL) -> list[str]:
     return [
         "ffmpeg",
         "-hide_banner",
@@ -281,7 +292,7 @@ def build_cmd(output_path: Path, duration_secs: int) -> list[str]:
         "-reconnect_streamed", "1",
         "-reconnect_delay_max", "30",
         # Input stream
-        "-i", STREAM_URL,
+        "-i", stream_url,
         # Record for this many seconds then stop
         "-t", str(max(duration_secs, 1)),
         # Copy audio without re-encoding (preserves original quality)
@@ -290,6 +301,38 @@ def build_cmd(output_path: Path, duration_secs: int) -> list[str]:
         "-y",
         str(output_path),
     ]
+
+
+def make_cue_capture(output_path: Path, show_name: str):
+    """Set up ad-break cue capture for one recording, or None if disabled/unavailable.
+
+    Returns a stream_cues.SidecarCapture. Its .session is None when we fall back to the
+    plain stream (the sidecar then only records the wall-clock start/end, which is still
+    enough to map the standalone cue logger's break times onto the recording).
+    """
+    if not (CUES_ENABLED and stream_cues):
+        return None
+    session = None
+    if _sideband_failures < CUES_MAX_FAILURES:
+        try:
+            session = stream_cues.new_session()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Cue sideband unavailable (%s) — recording plain stream", exc)
+    try:
+        return stream_cues.SidecarCapture(
+            output_path.with_suffix(".cues.jsonl"), session,
+            meta={"show": show_name, "file": output_path.name},
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Cue sidecar disabled: %s", exc)
+        return None
+
+
+def _note_sideband_result(returncode: int) -> None:
+    global _sideband_failures
+    _sideband_failures = 0 if returncode == 0 else _sideband_failures + 1
+    if _sideband_failures >= CUES_MAX_FAILURES:
+        log.warning("Sideband stream failed %d times — using plain stream URL", _sideband_failures)
 
 
 def run_ffmpeg(cmd: list[str]) -> int:
@@ -401,7 +444,9 @@ def record_loop(output_dir: Path, use_schedule: bool, segment_mins: int = 0) -> 
             duration_secs = min(duration_secs, segment_mins * 60)
 
         output_path = make_output_path(output_dir, show_name, now)
-        cmd         = build_cmd(output_path, duration_secs)
+        capture     = make_cue_capture(output_path, show_name)
+        stream_url  = capture.session["audio_url"] if capture and capture.session else STREAM_URL
+        cmd         = build_cmd(output_path, duration_secs, stream_url)
 
         log.info(
             "▶  '%s'  →  %s  (~%d min, ends ~%s)",
@@ -411,7 +456,13 @@ def record_loop(output_dir: Path, use_schedule: bool, segment_mins: int = 0) -> 
             end_dt.strftime("%H:%M"),
         )
 
+        if capture:
+            capture.start()
         returncode = run_ffmpeg(cmd)
+        if capture:
+            capture.stop()
+            if capture.session:
+                _note_sideband_result(returncode)
 
         if _shutdown:
             log.info("Partial segment saved: %s", output_path.name)
