@@ -345,6 +345,8 @@ CHARACTER_SEGMENTS: dict[str, list[str]] = {
     "pwf": ["Moose"],
     # Marge Schwimdiddler (Gordon Keith)
     "marge": ["Marge Schwimdiddler"],
+    # Mushmouth Thomas: voiced by all three Musers hosts
+    "mushmouth": ["Mushmouth"],
     # Add more as characters are enrolled:
     # "ribby":    ["Ribby Paultz"],
     # "fake jerry": ["Fake Jerry Jones"],
@@ -373,6 +375,8 @@ CHARACTER_ALIASES: dict[str, dict[str, str]] = {
     "pwf":                       {"George Dunham": "Moose"},
     # Marge Schwimdiddler
     "marge":                     {"Gordon Keith": "Marge Schwimdiddler"},
+    # Mushmouth Thomas: all three Musers hosts voice the character
+    "mushmouth":                 {"Craig Miller": "Mushmouth", "Gordon Keith": "Mushmouth", "George Dunham": "Mushmouth"},
 }
 
 
