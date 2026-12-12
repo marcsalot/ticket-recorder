@@ -97,6 +97,7 @@ POST_STATE_FILE     = Path("~/.segment_post_state.json").expanduser()
 # Keys are substrings matched (case-insensitive) against the Dropbox folder name.
 SHOW_DEFAULT_TAGS: dict[str, list[str]] = {
     "musers":            ["The Musers", "Musers", "Gordon Keith", "George Dunham", "Craig Miller", "KTCK"],
+    "wtds":              ["The Hardline", "Hardline", "Corby Davidson", "Bob Sturm", "Dave Lane", "KTCK", "DJ", "wtds"],
     "hardline":          ["The Hardline", "Hardline", "Corby Davidson", "Bob Sturm", "Dave Lane", "KTCK"],
     "bad radio":         ["BaD Radio", "BaD", "Bob Sturm", "Dan McDowell", "Donovan Lewis", "KTCK"],
     "bad":               ["BaD Radio", "BaD", "Bob Sturm", "Dan McDowell", "Donovan Lewis", "KTCK"],
@@ -104,6 +105,7 @@ SHOW_DEFAULT_TAGS: dict[str, list[str]] = {
     "invasion":          ["The Invasion", "Invasion", "Donovan Lewis", "Matt McClearin", "KTCK"],
     "work in progress":  ["Work in Progress", "WIP", "DJ", "Monty", "KTCK"],
     "rant":               ["The Rant", "Rant", "Gordon Keith", "Dave Lane", "Corby Davidson", "KTCK"],
+    "cirque du sirois":   ["Cirque du Sirois", "KTCK"],
 }
 DEFAULT_TAGS = ["The Ticket", "KTCK"]
 
@@ -166,6 +168,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["dawson's creek", "dawsons creek"],                   ["dawson's creek", "840 bit"],           []),
     (["7th heaven", "seventh heaven"],                      ["7th heaven", "840 bit"],               []),
     (["overqueefer"],                                       ["overqueefer", "840 bit"],              []),
+    (["ask a blank"],                                       ["ask a blank"],                          []),
     (["ticket songs"],                                      ["ticket songs"],                         []),
     (["fun with country music"],                            ["fun with country music"],              []),
     (["grapefest", "grape fest"],                           ["grapefest"],                           []),
@@ -194,6 +197,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["friday frivolity"],                                 ["friday frivolity", "840 bit"], []),
     (["bobs world", "bob's world", "bob’s world"],         ["bobs world"],   []),
     (["am i the jerk"],                                    ["am i the jerk"], []),
+    (["mcclearins insane asylum", "mcclearin's insane asylum", "insane asylum"], ["McClearin's Insane Asylum", "Matt McClearin"], []),
     (["you're an ass if", "you are an ass if", "ass if"],   ["you're an ass if"], []),
     (["boy music"],                                        ["boy music"],     []),
     (["gordo goes wireless"],                              ["gordo goes wireless", "840 bit"], []),
@@ -245,6 +249,8 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["infrastructure man"],                               ["infrastructure man", "840 bit"], []),
     (["gas cap louie"],                                    ["gas cap louie", "840 bit"],  []),
     (["white elephant"],                                   ["white elephant"], []),
+    (["fake michael dixon"],                               ["fake michael dixon", "840 bit"], []),
+    (["fake bruce levine"],                               ["fake bruce levine", "840 bit"], []),
     (["craig goes to"],                                     ["craig goes to"],            []),
     (["hamdom drops"],                                     ["hamdom drops"],   []),
     (["valentines day talk"],                              ["valentines day talk"], []),
@@ -1433,6 +1439,7 @@ def main() -> None:
                 str(mp3_path),
                 "--episode-id", transistor_ep_id,
                 "--no-diarize",   # transcript already done; skip diarization
+                "--no-review",
             ]
             # Only run Claude summary if no description was entered
             if description.strip():
@@ -1447,6 +1454,7 @@ def main() -> None:
                 str(mp3_path),
                 "--episode-id", transistor_ep_id,
                 "--model", args.transcribe_model,
+                "--no-review",
             ]
             # Only skip summary generation if user already wrote a description
             if description.strip():

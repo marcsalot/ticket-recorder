@@ -263,7 +263,8 @@ CONFIRMED_TAGS: set[str] = {
     "the rant revival", "c.u.n.t.", "fun time for the disabled", "sam gannon", "gordos corner",
     "fun with country music", "grapefest", "eye on", "craig goes to", "e-news",
     "concert calendar", "muse in the news", "scattershooting", "people say the darndest things",
-    "frank caliendo", "you're an ass if", "white people land", "da news",
+    "frank caliendo", "you're an ass if", "white people land", "ask a blank",
+    "Cirque du Sirois",
     # Characters (840-bit)
     "840 bit", "marge schwimdiddler", "ribby paultz", "generic youth minister",
     "norm & the goose", "skinlonnen", "touchdown bros", "dirty doug out",
@@ -459,7 +460,18 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str], di
 
     print(f"  Diarizing on {device}…", flush=True)
     t0 = time.time()
-    diarization = pipeline(str(mp3_path), min_speakers=2, max_speakers=5)
+    try:
+        diarization = pipeline(str(mp3_path), min_speakers=2, max_speakers=5)
+    except RuntimeError as _diar_err:
+        # pyannote can crash with a tensor-size mismatch when audio segments are
+        # shorter than its internal 10-second window (e.g. very old or unusual encodings).
+        # Retry without speaker count constraints so it can adapt its window handling.
+        print(f"  Warning: diarization crashed ({_diar_err}); retrying without speaker constraints…", flush=True)
+        try:
+            diarization = pipeline(str(mp3_path))
+        except RuntimeError as _diar_err2:
+            print(f"  Diarization failed again ({_diar_err2}) — skipping speaker ID.", flush=True)
+            return [], {}, {}
     print(f"  Diarization done in {time.time()-t0:.0f}s", flush=True)
 
     # Collect audio segments per speaker to build representative embeddings
@@ -785,6 +797,9 @@ def main():
     ap.add_argument("--use-existing", action="store_true",
                     help="Use existing .vtt/.txt on disk — skip Whisper and diarization entirely. "
                          "Useful when a previous run saved the transcript but stopped before uploading.")
+    ap.add_argument("--no-review", action="store_true",
+                    help="Auto-continue past the speaker review gate without prompting. "
+                         "Unknowns and low-confidence speakers are still printed for post-hoc correction.")
     args = ap.parse_args()
 
     mp3 = args.mp3.expanduser().resolve()
@@ -959,10 +974,13 @@ def main():
                     print(f"    {spk}: {mapping[spk]} (low confidence {scores[spk]:.2f} < {REVIEW_THRESHOLD:.2f})  \u2192 first at: {tc}", flush=True)
                 txt_path = mp3.with_suffix(".txt")
                 print(f"  Review transcript: {txt_path}", flush=True)
-                ans = input("  Continue anyway? [y/N] ").strip().lower()
-                if ans not in ("y", "yes"):
-                    print(f"  Stopped. Transcript saved to: {txt_path}", flush=True)
-                    sys.exit(0)
+                if args.no_review:
+                    print("  --no-review: continuing automatically.", flush=True)
+                else:
+                    ans = input("  Continue anyway? [y/N] ").strip().lower()
+                    if ans not in ("y", "yes"):
+                        print(f"  Stopped. Transcript saved to: {txt_path}", flush=True)
+                        sys.exit(0)
 
     # 4. Find Transistor episode
     ep = None
