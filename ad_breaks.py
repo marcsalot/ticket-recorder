@@ -121,16 +121,35 @@ def burst_seconds(header: dict | None, end: dict | None, dur: float) -> float:
     return DEFAULT_BURST
 
 
-def pair_breaks(marks: list[tuple[float, str]], dur: float) -> list[tuple[float, float, str]]:
-    """marks = [(pos, 'BREAKBEGIN'|'BREAKEND')] → [(start, end, label)]."""
-    spans, open_at = [], None
+WARNINGS: list[str] = []
+MID_BREAK_START = 600.0   # an unpaired BREAKEND this early means the recording began mid-break
+MAX_BREAK = 900.0         # no break is longer than this
+
+
+def pair_breaks(marks: list[tuple[float, str]], dur: float,
+                ad_starts: list[float] = ()) -> list[tuple[float, float, str]]:
+    """marks = [(pos, 'BREAKBEGIN'|'BREAKEND')] → [(start, end, label)].
+
+    A BREAKEND without a BREAKBEGIN happens when Triton replaced the break with its own digital
+    ads (the session then gets "Advertisement" cues instead) or the recording began mid-break.
+    """
+    spans, open_at, prev_end = [], None, float("-inf")
     for pos, title in sorted(marks):
         if title == "BREAKBEGIN":
             if open_at is None:
                 open_at = pos
         elif title == "BREAKEND":
-            spans.append((open_at if open_at is not None else 0.0, pos, "break"))
-            open_at = None
+            if open_at is not None:
+                spans.append((open_at, pos, "break"))
+            else:
+                ads = [a for a in ad_starts if max(prev_end, pos - MAX_BREAK) <= a < pos]
+                if ads:
+                    spans.append((min(ads), pos, "break (digital ads)"))
+                elif pos <= MID_BREAK_START:
+                    spans.append((0.0, pos, "break (began before recording)"))
+                else:
+                    spans.append((pos, pos, "unmatched BREAKEND"))   # reported, never cut
+            open_at, prev_end = None, pos
     if open_at is not None:
         spans.append((open_at, dur, "break (open at end)"))
     return [(max(0.0, a), min(dur, b), lbl) for a, b, lbl in spans if b > 0 and a < dur]
@@ -139,7 +158,9 @@ def pair_breaks(marks: list[tuple[float, str]], dur: float) -> list[tuple[float,
 def breaks_from_sidecar(events: list[dict], dur: float) -> list[tuple[float, float, str]]:
     marks = [(e["ts_ms"] / 1000, e["cue_title"]) for e in events
              if e.get("cue_title") in ("BREAKBEGIN", "BREAKEND") and e.get("ts_ms") is not None]
-    spans = pair_breaks(marks, dur)
+    ad_starts = [e["ts_ms"] / 1000 for e in events
+                 if e.get("cue_title") == "Advertisement" and e.get("ts_ms") is not None]
+    spans = pair_breaks(marks, dur, ad_starts)
     for e in events:   # digitally inserted ads (connect pre-roll, or any mid-stream insert)
         if e.get("cue_title") == "Advertisement" and e.get("ts_ms") is not None:
             a = e["ts_ms"] / 1000
@@ -182,27 +203,41 @@ def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str,
     air_start is the epoch time of file position 0 (recording start minus the connect burst),
     so a position p aired at air_start + p. None when there's no sidecar header.
     """
+    WARNINGS.clear()
     dur = duration(rec)
     sidecar = args.cues or find_sidecar(rec)
     header = end = None
     events: list[dict] = []
     if sidecar and sidecar.exists():
         header, end, events = load_sidecar(sidecar)
+        gaps = [r for r in read_jsonl(sidecar) if r.get("event") == "feed_error"]
+        if gaps:
+            WARNINGS.append(f"cue feed dropped {len(gaps)}x during recording — breaks may be missing")
     spans, source = [], "none"
     if args.source in (None, "sidecar") and events:
         spans = breaks_from_sidecar(events, dur)
         source = f"sidecar {sidecar.name}"
-    if not any("break" in s[2] for s in spans) and args.source in (None, "log"):
+    if args.source in (None, "log"):
+        # The logger is a backup: add any of its breaks the sidecar doesn't already cover.
         if header:
             burst = burst_seconds(header, end, dur)
             _, date = parse_name(rec)
-            log_dir = rec.parent / "cues"
-            log_spans = breaks_from_log(log_dir, header, burst, dur, date or "")
-            if log_spans:
-                spans = [s for s in spans if "ad" in s[2]] + log_spans
-                source = f"logger cues/{date}.jsonl (burst {burst:.1f}s)"
+            log_spans = breaks_from_log(rec.parent / "cues", header, burst, dur, date or "")
+            have = [(a, b) for a, b, lbl in spans if "break" in lbl]
+            added = [(a, b, f"{lbl} [logger]") for a, b, lbl in log_spans
+                     if not any(a < hb + 5 and b > ha - 5 for ha, hb in have)]
+            spans += added
+            usable = [s for s in added if not s[2].startswith("unmatched")]
+            if usable:
+                tag = f"logger cues/{date}.jsonl (+{len(usable)} breaks, burst {burst:.1f}s)"
+                source = tag if source == "none" else f"{source} + {tag}"
         elif args.source == "log":
             sys.exit("No sidecar header with the recording start time — can't map logger cues.")
+    for a, _, lbl in spans:
+        if lbl.startswith("unmatched"):
+            WARNINGS.append(f"break ending at {fmt(a)} has no start cue — NOT cut "
+                            f"({'logger' if 'logger' in lbl else 'sidecar'})")
+    spans = [s for s in spans if not s[2].startswith("unmatched")]
     # widen breaks by the requested trims
     trimmed = []
     for a, b, lbl in spans:
@@ -234,6 +269,8 @@ def report(rec: Path, spans, dur: float, source: str, parts) -> None:
     for a, b, lbl in spans:
         print(f"  AD    {fmt(a):>8} – {fmt(b):>8}  ({b - a:5.0f}s)  {lbl}")
     print(f"  {len(parts)} content parts, {fmt(dur - ads)} of show, {fmt(ads)} of ads removed")
+    for w in WARNINGS:
+        print(f"  WARNING: {w}")
     for i, (a, b) in enumerate(parts, 1):
         print(f"  part {i:02d} {fmt(a):>8} – {fmt(b):>8}  ({fmt(b - a)})")
 

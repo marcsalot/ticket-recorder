@@ -10,6 +10,15 @@ Cue events include:
 Every event's "timestamp" is the position (ms) in *that session's* audio, so audio recorded from
 the same sbmid lines up exactly with its cues. A new connection starts with ~64 s of buffered audio.
 
+Gotchas learned the hard way (WIP 2026-12-13):
+  • Only ONE cue listener per sbmid — a second/reconnected listener gets HTTP 409 Conflict until
+    Triton drops the old one, and every cue in between is lost. So the sidecar keeps a single
+    listener open with NO read timeout (the feed sends nothing between breaks).
+  • Triton may replace a break with its own digital ads for some clients: those sessions get
+    "Advertisement" cues and a BREAKEND but no BREAKBEGIN. A session pulled by urllib got this;
+    an ffmpeg-pulled session at the same moment got the normal BREAKBEGIN, so the logger pulls
+    its audio with ffmpeg like the recorder does.
+
 Two uses:
   1. Library — recorder.py records the _SC URL with ffmpeg and runs SidecarCapture, which writes
      <recording>.cues.jsonl next to the .aac (header line, cue lines, end line).
@@ -26,6 +35,7 @@ import argparse
 import json
 import logging
 import re
+import subprocess
 import threading
 import time
 import urllib.request
@@ -37,7 +47,7 @@ from zoneinfo import ZoneInfo
 MOUNT = "KTCKAMAAC"
 PLAYER_API = f"https://playerservices.streamtheworld.com/api/livestream?version=1.9&mount={MOUNT}&lang=en"
 TIMEZONE = ZoneInfo("America/Chicago")
-SSE_READ_TIMEOUT = 900   # s without any SSE bytes before we reconnect (breaks can be far apart)
+LOGGER_READ_TIMEOUT = 3600   # logger only: no cue for an hour → assume a dead feed, new session
 
 log = logging.getLogger("stream_cues")
 
@@ -71,25 +81,35 @@ def _flatten(ev: dict) -> dict:
     return {"type": ev.get("type"), "name": ev.get("name"), "ts_ms": ev.get("timestamp"), **params}
 
 
-def iter_events(cues_url: str, stop: threading.Event, timeout: float = SSE_READ_TIMEOUT):
-    """Yield flattened cue events from the SSE feed until stop is set or the connection ends."""
+def iter_events(cues_url: str, stop: threading.Event, timeout: float | None = None):
+    """Yield flattened cue events from the SSE feed until stop is set or the connection ends.
+
+    timeout=None blocks indefinitely between cues (the feed is silent between breaks).
+    The connection is always closed on exit so Triton frees the sbmid's single listener slot.
+    """
     resp = urllib.request.urlopen(cues_url, timeout=timeout)
-    buf: list[str] = []
-    while not stop.is_set():
-        raw = resp.readline()
-        if not raw:
-            return
-        line = raw.decode("utf-8", "replace").rstrip("\r\n")
-        if line.startswith("data:"):
-            buf.append(line[5:])
-        elif not line.strip() and buf:
-            try:
-                ev = json.loads("\n".join(buf))
-            except ValueError:
-                ev = None
-            buf = []
-            if isinstance(ev, dict):
-                yield _flatten(ev)
+    try:
+        buf: list[str] = []
+        while not stop.is_set():
+            raw = resp.readline()
+            if not raw:
+                return
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            if line.startswith("data:"):
+                buf.append(line[5:])
+            elif not line.strip() and buf:
+                try:
+                    ev = json.loads("\n".join(buf))
+                except ValueError:
+                    ev = None
+                buf = []
+                if isinstance(ev, dict):
+                    yield _flatten(ev)
+    finally:
+        try:
+            resp.close()
+        except Exception:                 # noqa: BLE001
+            pass
 
 
 def describe(ev: dict) -> str:
@@ -140,7 +160,9 @@ class SidecarCapture:
         time.sleep(2)                     # let ffmpeg open the audio session first
         while not self._stop.is_set():
             try:
-                for ev in iter_events(self.session["cues_url"], self._stop):
+                # One long-lived listener, no read timeout: reconnecting to the same sbmid gets
+                # 409 Conflict while Triton still holds the old connection, losing cues.
+                for ev in iter_events(self.session["cues_url"], self._stop, timeout=None):
                     key = ev.get("cue_id") or json.dumps(ev, sort_keys=True)
                     if key in self._seen:
                         continue          # SSE reconnects replay recent cues
@@ -150,7 +172,8 @@ class SidecarCapture:
             except Exception as exc:     # noqa: BLE001 — must never break recording
                 if self._stop.is_set():
                     break
-                log.debug("cue feed reconnect (%s)", exc)
+                log.info("cue feed dropped (%s) — reconnecting", exc)
+                self._write({"event": "feed_error", "wall": time.time(), "error": str(exc)})
             self._stop.wait(5)
 
     def stop(self) -> None:
@@ -171,20 +194,22 @@ def run_logger(outdir: Path) -> None:
         audio = None
         try:
             sess = new_session()
-            audio = urllib.request.urlopen(sess["audio_url"], timeout=60)
+            # Pull the audio with ffmpeg (like recorder.py) and discard it: the cue feed only runs
+            # while audio is being consumed, and an ffmpeg client gets the real BREAKBEGIN instead
+            # of Triton's digital-ad replacement.
+            audio = subprocess.Popen(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", sess["audio_url"],
+                 "-c", "copy", "-f", "adts", "-y", "/dev/null"],
+                stdin=subprocess.DEVNULL, start_new_session=True)
             log.info("session %s on %s", sess["sbmid"], sess["host"])
 
-            def drain() -> None:          # the cue feed only runs while audio is being pulled
-                try:
-                    while not stop.is_set() and audio.read(8192):
-                        pass
-                except Exception:          # noqa: BLE001
-                    pass
+            def watch() -> None:          # audio died → end this session
+                audio.wait()
                 stop.set()
 
-            threading.Thread(target=drain, daemon=True).start()
+            threading.Thread(target=watch, daemon=True).start()
             time.sleep(2)
-            for ev in iter_events(sess["cues_url"], stop):
+            for ev in iter_events(sess["cues_url"], stop, timeout=LOGGER_READ_TIMEOUT):
                 if ev.get("cue_title") not in ("BREAKBEGIN", "BREAKEND"):
                     continue              # this session's own inserted ads aren't in any recording
                 key = ev.get("cue_id") or json.dumps(ev, sort_keys=True)
@@ -204,11 +229,12 @@ def run_logger(outdir: Path) -> None:
             log.warning("logger error: %s — reconnecting in 15s", exc)
         finally:
             stop.set()
-            if audio is not None:
+            if audio is not None and audio.poll() is None:
+                audio.terminate()
                 try:
-                    audio.close()
+                    audio.wait(10)
                 except Exception:          # noqa: BLE001
-                    pass
+                    audio.kill()
         time.sleep(15)
 
 
