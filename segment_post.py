@@ -106,6 +106,9 @@ SHOW_DEFAULT_TAGS: dict[str, list[str]] = {
     "work in progress":  ["Work in Progress", "WIP", "DJ", "Monty", "KTCK"],
     "rant":               ["The Rant", "Rant", "Gordon Keith", "Dave Lane", "Corby Davidson", "KTCK"],
     "cirque du sirois":   ["Cirque Du Sirois", "Mike Sirois", "Cash Sirois", "KTCK"],
+    "talking hard":       ["Talking Hard", "talking hard", "Gordon Keith", "KTCK"],
+    "gordos funhouse":    ["Gordo's Funhouse", "talking hard", "Gordon Keith", "KTCK"],
+    "gordo's funhouse":   ["Gordo's Funhouse", "talking hard", "Gordon Keith", "KTCK"],
 }
 DEFAULT_TAGS = ["The Ticket", "KTCK"]
 
@@ -150,7 +153,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["fake cooper flagg"],                                 ["fake cooper flagg", "840 bit"],        []),
     (["fake bruce bochy"],                                  ["fake bruce bochy", "840 bit"],         []),
     (["fake mark cuban"],                                   ["fake mark cuban", "840 bit"],          []),
-    (["fake nick saban"],                                   ["fake nick saban", "840 bit"],          []),
+    (["fake tom hicks"],                                    ["fake tom hicks", "840 bit"],           []),
     (["fake marv albert"],                                  ["fake marv albert", "840 bit"],         []),
     (["fake kim mulkey"],                                   ["fake kim mulkey", "840 bit"],          []),
     (["fake ken curry", "brendan sorsby"],                  ["fake ken curry and brendan sorsby", "840 bit"], []),
@@ -169,6 +172,7 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["7th heaven", "seventh heaven"],                      ["7th heaven", "840 bit"],               []),
     (["overqueefer"],                                       ["overqueefer", "840 bit"],              []),
     (["ask a blank"],                                       ["ask a blank"],                          []),
+    (["talking hard", "gordos funhouse", "gordo's funhouse"], ["talking hard"],                    []),
     (["ticket songs"],                                      ["ticket songs"],                         []),
     (["fun with country music"],                            ["fun with country music"],              []),
     (["grapefest", "grape fest"],                           ["grapefest"],                           []),
@@ -207,6 +211,8 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["carlton maxwell"],                                  ["carlton maxwell", "840 bit"], []),
     (["jesse the usher"],                                  ["jesse the usher", "840 bit"], []),
     (["hardline helpline"],                                ["hardline helpline"], []),
+    (["redundant man"],                                    ["redundant man", "840 bit"], []),
+    (["redundant man", "redundant man - don davis"],       ["redundant man", "840 bit"], []),
     (["generic youth minister"],                           ["generic youth minister", "840 bit"], []),
     (["audio depot"],                                      ["audio depot"],   []),
     (["deep throat informant", "deep throat"],            ["deep throat informant", "840 bit"], []),

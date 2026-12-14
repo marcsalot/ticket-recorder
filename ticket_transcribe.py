@@ -264,7 +264,7 @@ CONFIRMED_TAGS: set[str] = {
     "fun with country music", "grapefest", "eye on", "craig goes to", "e-news",
     "concert calendar", "muse in the news", "scattershooting", "people say the darndest things",
     "frank caliendo", "you're an ass if", "white people land", "ask a blank", "ticket songs",
-    "Cirque du Sirois",
+    "Cirque du Sirois", "Talking Hard", "Gordo's Funhouse", "talking hard",
     # Characters (840-bit)
     "840 bit", "marge schwimdiddler", "ribby paultz", "generic youth minister",
     "norm & the goose", "skinlonnen", "touchdown bros", "dirty doug out",
@@ -375,8 +375,9 @@ CHARACTER_ALIASES: dict[str, dict[str, str]] = {
     "pwf":                       {"George Dunham": "Moose"},
     # Marge Schwimdiddler
     "marge":                     {"Gordon Keith": "Marge Schwimdiddler"},
-    # Mushmouth Thomas: all three Musers hosts voice the character
-    "mushmouth":                 {"Craig Miller": "Mushmouth", "Gordon Keith": "Mushmouth", "George Dunham": "Mushmouth"},
+    # Mushmouth Thomas: hosts speak as themselves AND do the character voice;
+    # no alias here — host profiles identify hosts-as-themselves, Mushmouth
+    # character profile identifies the disguised character voice.
 }
 
 
@@ -428,16 +429,23 @@ def diarize_and_identify(mp3_path: Path) -> tuple[list[dict], dict[str, str], di
     import warnings, torch, torchaudio, numpy as np
     warnings.filterwarnings("ignore")
 
-    # Use character-specific profiles for known 840-bit segments, host profiles otherwise
+    # Use character-specific profiles for known 840-bit segments, host profiles otherwise.
+    # For mixed segments (hosts speak as themselves AND as a character), merge both so
+    # the diarizer can identify both host-as-host turns AND character-voice turns.
     cast = _character_cast(mp3_path)
     if cast:
-        profiles = load_character_profiles(cast)
-        if profiles:
-            print(f"  Character segment detected — using profiles: {list(profiles.keys())}", flush=True)
+        char_profiles = load_character_profiles(cast)
+        host_profiles = load_voice_profiles()
+        if char_profiles:
+            # Merge: host profiles + character profiles so hosts-as-themselves are
+            # still matched even when they also do character voices in the same clip.
+            profiles = {**host_profiles, **char_profiles}
+            print(f"  Character segment — merged {len(char_profiles)} character "
+                  f"+ {len(host_profiles)} host profiles", flush=True)
         else:
             print(f"  Character segment detected but no profiles enrolled yet for {cast}", flush=True)
-            print(f"  Falling back to host profiles.", flush=True)
-            profiles = load_voice_profiles()
+            print(f"  Using host profiles.", flush=True)
+            profiles = host_profiles
     else:
         profiles = load_voice_profiles()
     if not profiles:
