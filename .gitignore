@@ -19,3 +19,7 @@ __pycache__/
 
 # Voice profile backups written by voice_harvest.py
 backups/
+
+# adfree_feed.py posting progress (VPS)
+adfree_state.json
+adfree_state.tmp

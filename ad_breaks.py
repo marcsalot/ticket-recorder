@@ -278,6 +278,46 @@ def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str,
     return merge(trimmed), dur, source, air_start
 
 
+AD_SHARE_RANGE = (0.12, 0.40)   # KTCK talk shows run ~25-30% commercials
+MIN_BREAKS_PER_HOUR = 2.0
+BREAK_LEN_RANGE = (60.0, 600.0)
+
+
+def confidence(spans, dur: float, warnings: list[str]) -> tuple[float, list[str]]:
+    """0-1 score for how much to trust the ad-free cut. Manual breaks count as verified.
+
+    adfree_feed.py posts the ad-free file only at/above its threshold (default 0.8);
+    below it, the original recording with ads is posted instead.
+    """
+    score, why = 1.0, []
+    for w in warnings:
+        if "no start cue" in w:
+            score -= 0.4
+            why.append(w)
+        elif "feed dropped" in w:
+            score -= 0.3
+            why.append(w)
+    breaks = [(a, b, l) for a, b, l in spans if "break" in l]
+    if not breaks:
+        return 0.0, why + ["no ad breaks found"]
+    ads = sum(b - a for a, b, _ in spans)
+    share = ads / dur if dur else 0
+    if not AD_SHARE_RANGE[0] <= share <= AD_SHARE_RANGE[1]:
+        score -= 0.3
+        why.append(f"ads are {share:.0%} of the recording (expected "
+                   f"{AD_SHARE_RANGE[0]:.0%}-{AD_SHARE_RANGE[1]:.0%})")
+    if dur >= 1800 and len(breaks) / (dur / 3600) < MIN_BREAKS_PER_HOUR:
+        score -= 0.3
+        why.append(f"only {len(breaks)} breaks in {fmt(dur)}")
+    for a, b, l in breaks:
+        if "open at end" in l or "before recording" in l or "manual" in l:
+            continue                       # clipped by the recording edges, or verified by hand
+        if not BREAK_LEN_RANGE[0] <= b - a <= BREAK_LEN_RANGE[1]:
+            score -= 0.15
+            why.append(f"break at {fmt(a)} is {b - a:.0f}s long")
+    return round(max(0.0, min(1.0, score)), 2), why
+
+
 def content_parts(spans, dur: float, min_part: float) -> list[tuple[float, float]]:
     parts, cur = [], 0.0
     for a, b, _ in spans:
@@ -301,6 +341,8 @@ def report(rec: Path, spans, dur: float, source: str, parts) -> None:
     print(f"  {len(parts)} content parts, {fmt(dur - ads)} of show, {fmt(ads)} of ads removed")
     for w in WARNINGS:
         print(f"  WARNING: {w}")
+    conf, why = confidence(spans, dur, WARNINGS)
+    print(f"  confidence {conf:.2f}" + ("" if not why else "  (" + "; ".join(why) + ")"))
     for i, (a, b) in enumerate(parts, 1):
         print(f"  part {i:02d} {fmt(a):>8} – {fmt(b):>8}  ({fmt(b - a)})")
 
@@ -394,6 +436,13 @@ def process(rec: Path, args, join: bool) -> bool:
     files = cut_parts(rec, parts, out, spans, source)
     if join:
         join_parts(rec, files, out, parts, air_start)
+    conf, why = confidence(spans, dur, WARNINGS)
+    info = json.loads((out / "breaks.json").read_text())
+    info.update(confidence=conf, reasons=why, warnings=list(WARNINGS), air_start=air_start,
+                duration=dur, ads_removed=round(sum(b - a for a, b, _ in spans), 1),
+                n_breaks=sum(1 for s in spans if "break" in s[2]), manual=args.breaks or [],
+                joined=f"{rec.stem} (no ads){rec.suffix}" if join else None)
+    (out / "breaks.json").write_text(json.dumps(info, indent=2))
     return True
 
 
@@ -415,7 +464,9 @@ def batch(folder: Path, args) -> None:
         try:
             if not process(rec, args, args.join):
                 out.mkdir(parents=True, exist_ok=True)
-                (out / "no_breaks").write_text("no break cues found\n")
+                (out / "no_breaks").write_text(json.dumps(
+                    {"recording": str(rec), "confidence": 0.0, "reasons": ["no ad breaks found"],
+                     "warnings": list(WARNINGS)}, indent=2))
         except Exception as exc:          # noqa: BLE001 — keep going with other files
             print(f"  ERROR {rec.name}: {exc}")
         print()
