@@ -25,6 +25,9 @@ Options:
   --trim-after S         extra seconds to drop after each BREAKEND (station promos/imaging)
   --trim-before S        extra seconds to drop before each BREAKBEGIN
   --min-part S           drop content parts shorter than this (default 5)
+  --break START[-END]    add/fix a break by hand (times in the full recording, h:mm:ss / m:ss / s).
+                         With only START it is paired with the next cue BREAKEND that had no start,
+                         e.g. --break 32:46 fixes "break ending at 38:08 has no start cue". Repeatable.
 """
 
 from __future__ import annotations
@@ -45,6 +48,30 @@ AUTO_ROOT = Path.home() / "Dropbox" / "The Ticket" / "_Auto"
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
+def parse_time(s: str) -> float:
+    secs = 0.0
+    for part in s.strip().split(":"):
+        secs = secs * 60 + float(part)
+    return secs
+
+
+def apply_manual(spans: list, manual: list[str], dur: float) -> list:
+    """Apply --break START[-END] overrides. START-only pairs with the next unmatched BREAKEND."""
+    for spec in manual or []:
+        if "-" in spec:
+            a, b = (parse_time(x) for x in spec.split("-", 1))
+            spans.append((a, min(b, dur), "break (manual)"))
+            continue
+        a = parse_time(spec)
+        ends = sorted(s for s in spans if s[2].startswith("unmatched") and 0 < s[0] - a <= MAX_BREAK)
+        if not ends:
+            sys.exit(f"--break {spec}: no start-less BREAKEND within {MAX_BREAK / 60:.0f} min after it; "
+                     f"give START-END instead")
+        spans.remove(ends[0])
+        spans.append((a, ends[0][0], "break (manual start)"))
+    return spans
+
 
 def fmt(t: float) -> str:
     t = max(0.0, t)
@@ -233,6 +260,9 @@ def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str,
                 source = tag if source == "none" else f"{source} + {tag}"
         elif args.source == "log":
             sys.exit("No sidecar header with the recording start time — can't map logger cues.")
+    if args.breaks:
+        spans = apply_manual(spans, args.breaks, dur)
+        source += f" + {len(args.breaks)} manual"
     for a, _, lbl in spans:
         if lbl.startswith("unmatched"):
             WARNINGS.append(f"break ending at {fmt(a)} has no start cue — NOT cut "
@@ -285,6 +315,9 @@ def outdir_for(rec: Path, args) -> Path:
 
 def cut_parts(rec: Path, parts, out: Path, spans, source: str) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
+    for old in list(out.glob(f"{rec.stem} part *")) + list(out.glob(f"{rec.stem} (no ads)*")):
+        old.unlink()                       # re-cut: don't leave stale parts behind
+    (out / "no_breaks").unlink(missing_ok=True)
     files = []
     for i, (a, b) in enumerate(parts, 1):
         dst = out / f"{rec.stem} part {i:02d}{rec.suffix}"
@@ -400,6 +433,8 @@ def main() -> None:
     ap.add_argument("--trim-after", type=float, default=0.0)
     ap.add_argument("--trim-before", type=float, default=0.0)
     ap.add_argument("--min-part", type=float, default=5.0)
+    ap.add_argument("--break", dest="breaks", action="append", metavar="START[-END]",
+                    help="manual break (repeatable); START alone pairs with the next start-less BREAKEND")
     ap.add_argument("--dry-run", "-n", action="store_true")
     args = ap.parse_args()
 
