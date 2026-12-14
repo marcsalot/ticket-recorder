@@ -37,7 +37,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -55,6 +55,7 @@ API = "https://api.transistor.fm/v1"
 RECORDINGS = Path.home() / "recordings"
 STATE_FILE = HERE / "adfree_state.json"
 TZ = ZoneInfo("America/Chicago")
+UTC = timezone.utc
 THRESHOLD = 0.8
 CUT_GRACE_HOURS = 3        # no ad_breaks output after this long → post the original with ads
 
@@ -165,6 +166,13 @@ def save_state(state: dict) -> None:
     tmp.replace(STATE_FILE)
 
 
+def set_published(t: Transistor, episode_id: str, pub_dt: datetime) -> None:
+    """Publish at the original air time. Transistor reads published_at as UTC."""
+    t.patch(f"/episodes/{episode_id}/publish",
+            {"episode[status]": "published",
+             "episode[published_at]": pub_dt.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")})
+
+
 def publish_episode(t: Transistor, state: dict, key: str, item: dict, src: Path,
                     title: str, description: str, pub_dt: datetime) -> None:
     """Resumable upload → create → publish for one state item."""
@@ -179,9 +187,7 @@ def publish_episode(t: Transistor, state: dict, key: str, item: dict, src: Path,
         save_state(state)
         log(f"  created episode {item['episode_id']}")
     if item.get("step") == "created":
-        t.patch(f"/episodes/{item['episode_id']}/publish",
-                {"episode[status]": "published",
-                 "episode[published_at]": pub_dt.strftime("%Y-%m-%d %H:%M:%S")})
+        set_published(t, item["episode_id"], pub_dt)
         item.update(step="published", published_at=pub_dt.isoformat(), posted=time.time())
         save_state(state)
         log(f"  ✓ published '{title}' ({pub_dt:%Y-%m-%d %H:%M} CT)")
@@ -385,6 +391,15 @@ def cmd_talking_hard(t: Transistor, args) -> None:
             publish_episode(t, state, key, item, mp3, title, desc, pub.replace(second=0))
 
 
+def cmd_fix_dates(t: Transistor, args) -> None:
+    """Re-apply published_at (as UTC) for everything we've published."""
+    for k, v in load_state()["items"].items():
+        if v.get("step") == "published" and v.get("published_at"):
+            dt = datetime.fromisoformat(v["published_at"])
+            set_published(t, v["episode_id"], dt)
+            log(f"  {v['title']}: published_at {dt:%Y-%m-%d %H:%M %Z}")
+
+
 def cmd_status(t: Transistor | None, args) -> None:
     for k, v in sorted(load_state()["items"].items(), key=lambda kv: kv[1].get("published_at", "")):
         print(f"{v.get('step', ''):10} {v.get('mode', ''):9} {v.get('episode_id', ''):>9}  "
@@ -394,7 +409,7 @@ def cmd_status(t: Transistor | None, args) -> None:
 def main() -> None:
     global THRESHOLD
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["setup-show", "post", "talking-hard", "status"])
+    ap.add_argument("command", choices=["setup-show", "post", "talking-hard", "status", "fix-dates"])
     ap.add_argument("--days", type=float, default=3, help="post: recordings this recent")
     ap.add_argument("--max", type=int, default=3, help="max uploads per run")
     ap.add_argument("--threshold", type=float, default=THRESHOLD,
@@ -406,7 +421,8 @@ def main() -> None:
     if args.command == "status":
         return cmd_status(None, args)
     t = Transistor(api_key())
-    {"setup-show": cmd_setup_show, "post": cmd_post, "talking-hard": cmd_talking_hard}[args.command](t, args)
+    {"setup-show": cmd_setup_show, "post": cmd_post, "talking-hard": cmd_talking_hard,
+     "fix-dates": cmd_fix_dates}[args.command](t, args)
 
 
 if __name__ == "__main__":
