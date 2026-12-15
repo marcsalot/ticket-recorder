@@ -23,6 +23,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -67,6 +68,9 @@ OVERRIDES_TIME_FMT    = "%Y-%m-%d %H:%M"   # format used in overrides.json
 # Update this to match any schedule changes on theticket.com/schedule
 # Source: https://www.theticket.com/full-programming-schedule
 # "record": False  →  skip by default; still recordable via overrides.json
+# "overlap": True  →  recorded by its own thread for its whole window, even while the previous
+#                     show is still recording (two files overlap). Used for The Hardline so its
+#                     file starts before WTDS, which begins whenever The Sweet Spot wraps (±10 min).
 SHOW_SCHEDULE = [
     # ── Weekdays (Mon–Fri) ───────────────────────────────────────────────────
     {"days": range(0, 5), "start": ( 0,  0), "end": ( 3, 30), "name": "Fox Sports Radio",        "record": False},
@@ -75,7 +79,7 @@ SHOW_SCHEDULE = [
     {"days": range(0, 5), "start": ( 6,  0), "end": ( 9,  0), "name": "The Musers",               "record": True},
     {"days": range(0, 5), "start": ( 9,  0), "end": (13,  0), "name": "The Invasion",             "record": True},
     {"days": range(0, 5), "start": (13,  0), "end": (15,  0), "name": "The Sweet Spot",           "record": True},
-    {"days": range(0, 5), "start": (14, 35), "end": (19,  0), "name": "The Hardline",             "record": True},
+    {"days": range(0, 5), "start": (14, 35), "end": (19,  0), "name": "The Hardline",             "record": True, "overlap": True},
     {"days": range(0, 5), "start": (19,  0), "end": (21,  0), "name": "The Ticket Top 10",        "record": False},
     {"days": range(0, 5), "start": (21,  0), "end": (24,  0), "name": "Fox Sports Radio",         "record": False},
     # ── Saturday ─────────────────────────────────────────────────────────────
@@ -105,15 +109,18 @@ log = logging.getLogger("ktck_recorder")
 # ── Graceful Shutdown ─────────────────────────────────────────────────────────
 
 _shutdown = False
-_current_proc: Optional[subprocess.Popen] = None
+_procs: set[subprocess.Popen] = set()      # every running ffmpeg (main loop + overlap threads)
+_procs_lock = threading.Lock()
 
 
 def _handle_signal(sig, frame):
     global _shutdown
     log.info("Shutdown signal received — finishing current segment and stopping…")
     _shutdown = True
-    if _current_proc and _current_proc.poll() is None:
-        _current_proc.terminate()
+    with _procs_lock:
+        for p in list(_procs):
+            if p.poll() is None:
+                p.terminate()
 
 
 signal.signal(signal.SIGINT,  _handle_signal)
@@ -127,10 +134,27 @@ def _mins(hour: int, minute: int) -> int:
     return hour * 60 + minute
 
 
+def _slot_end(now: datetime, show: dict) -> datetime:
+    end_h, end_m = show["end"]
+    if end_h == 24:
+        return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return now.replace(hour=end_h, minute=end_m, second=0, microsecond=0)
+
+
+def active_overlap_shows(now: datetime) -> list[tuple[str, datetime]]:
+    """``(name, end_dt)`` for every recordable "overlap" show whose window contains now."""
+    cur = now.hour * 60 + now.minute
+    return [(s["name"], _slot_end(now, s)) for s in SHOW_SCHEDULE
+            if s.get("overlap") and s.get("record", True) and now.weekday() in s["days"]
+            and _mins(*s["start"]) <= cur < min(_mins(*s["end"]), 1440)]
+
+
 def get_show_info(now: datetime) -> tuple[str, datetime, bool]:
     """
     Return ``(show_name, segment_end_datetime, should_record)`` for the current moment.
     Falls back to a FALLBACK_SEGMENT_MINS-length unrecorded segment if nothing matches.
+    "Overlap" shows are matched (so the main loop sleeps through them) but reported as
+    should_record=False here — their own thread records them.
     """
     weekday  = now.weekday()
     cur_mins = now.hour * 60 + now.minute
@@ -152,7 +176,7 @@ def get_show_info(now: datetime) -> tuple[str, datetime, bool]:
                 end_dt = now.replace(
                     hour=end_h, minute=end_m, second=0, microsecond=0
                 )
-            return show["name"], end_dt, show.get("record", True)
+            return show["name"], end_dt, show.get("record", True) and not show.get("overlap")
 
     # Fallback: fixed-length unrecorded segment
     end_dt = (now + timedelta(minutes=FALLBACK_SEGMENT_MINS)).replace(
@@ -343,11 +367,16 @@ def run_ffmpeg(cmd: list[str]) -> int:
     propagate directly to ffmpeg.  Python's signal handler then controls the
     clean shutdown by calling ``_current_proc.terminate()`` explicitly.
     """
-    global _current_proc
-    _current_proc = subprocess.Popen(cmd, start_new_session=True)
-    code = _current_proc.wait()
-    _current_proc = None
-    return code
+    proc = subprocess.Popen(cmd, start_new_session=True)
+    with _procs_lock:
+        _procs.add(proc)
+    if _shutdown:                      # signal arrived while we were starting
+        proc.terminate()
+    try:
+        return proc.wait()
+    finally:
+        with _procs_lock:
+            _procs.discard(proc)
 
 
 def sleep_until(end_dt: datetime) -> None:
@@ -366,8 +395,75 @@ def sleep_until(end_dt: datetime) -> None:
             log.info("Override detected — waking from skipped slot early")
             break
 
+# ── Recording a segment ──────────────────────────────────────────────────────────────────
 
-# ── Main Loop ─────────────────────────────────────────────────────────────────
+
+def record_segment(output_dir: Path, show_name: str, duration_secs: int, end_dt: datetime) -> int:
+    """Record one file (with its ad-break cue sidecar). Returns ffmpeg's exit code."""
+    now = datetime.now(TIMEZONE)
+    output_path = make_output_path(output_dir, show_name, now)
+    capture     = make_cue_capture(output_path, show_name)
+    stream_url  = capture.session["audio_url"] if capture and capture.session else STREAM_URL
+    cmd         = build_cmd(output_path, duration_secs, stream_url)
+
+    log.info(
+        "▶  '%s'  →  %s  (~%d min, ends ~%s)",
+        show_name,
+        output_path.name,
+        duration_secs // 60,
+        end_dt.strftime("%H:%M"),
+    )
+
+    if capture:
+        capture.start()
+    returncode = run_ffmpeg(cmd)
+    if capture:
+        capture.stop()
+        if capture.session:
+            _note_sideband_result(returncode)
+
+    if _shutdown:
+        log.info("Partial segment saved: %s", output_path.name)
+    elif returncode == 0:
+        log.info("✔  Segment complete: %s", output_path.name)
+    return returncode
+
+
+def record_until(output_dir: Path, show_name: str, end_dt: datetime) -> None:
+    """Record show_name until end_dt, retrying on stream failure (used for overlap shows)."""
+    while not _shutdown:
+        remaining = int((end_dt - datetime.now(TIMEZONE)).total_seconds())
+        if remaining < MIN_SEGMENT_SECS:
+            break                       # same tail-fragment guard as the main loop
+        if record_segment(output_dir, show_name, remaining, end_dt) != 0 and not _shutdown:
+            log.warning("'%s': ffmpeg failed. Retrying in %ds…", show_name, RECONNECT_DELAY)
+            time.sleep(RECONNECT_DELAY)
+        else:
+            time.sleep(1)
+
+
+def overlap_loop(output_dir: Path) -> None:
+    """Start a recording thread for each active "overlap" show (checks every 20 s).
+    Like the old single-file behavior, an active override takes precedence: no new overlap
+    recordings start while one is running."""
+    threads: dict[str, threading.Thread] = {}
+    while not _shutdown:
+        now = datetime.now(TIMEZONE)
+        if not get_active_override(now):
+            for name, end_dt in active_overlap_shows(now):
+                th = threads.get(name)
+                if (th is None or not th.is_alive()) \
+                        and (end_dt - now).total_seconds() >= MIN_SEGMENT_SECS:
+                    th = threading.Thread(target=record_until, args=(output_dir, name, end_dt),
+                                          name=f"rec-{safe_name(name)}", daemon=True)
+                    threads[name] = th
+                    th.start()
+        time.sleep(20)
+    for th in threads.values():
+        th.join(timeout=15)
+
+
+# ── Main Loop ─────────────────────────────────────────────────────────────────────────────
 
 
 def record_loop(output_dir: Path, use_schedule: bool, segment_mins: int = 0) -> None:
@@ -392,6 +488,12 @@ def record_loop(output_dir: Path, use_schedule: bool, segment_mins: int = 0) -> 
                         and all(k in e for k in ("name", "start", "end")))
             if valid:
                 log.info("overrides.json: %d valid override(s) loaded", valid)
+
+    overlap_thread = None
+    if use_schedule:
+        overlap_thread = threading.Thread(target=overlap_loop, args=(output_dir,),
+                                          name="overlap", daemon=True)
+        overlap_thread.start()
 
     while not _shutdown:
         now = datetime.now(TIMEZONE)
@@ -443,33 +545,12 @@ def record_loop(output_dir: Path, use_schedule: bool, segment_mins: int = 0) -> 
         if segment_mins > 0:
             duration_secs = min(duration_secs, segment_mins * 60)
 
-        output_path = make_output_path(output_dir, show_name, now)
-        capture     = make_cue_capture(output_path, show_name)
-        stream_url  = capture.session["audio_url"] if capture and capture.session else STREAM_URL
-        cmd         = build_cmd(output_path, duration_secs, stream_url)
-
-        log.info(
-            "▶  '%s'  →  %s  (~%d min, ends ~%s)",
-            show_name,
-            output_path.name,
-            duration_secs // 60,
-            end_dt.strftime("%H:%M"),
-        )
-
-        if capture:
-            capture.start()
-        returncode = run_ffmpeg(cmd)
-        if capture:
-            capture.stop()
-            if capture.session:
-                _note_sideband_result(returncode)
+        returncode = record_segment(output_dir, show_name, duration_secs, end_dt)
 
         if _shutdown:
-            log.info("Partial segment saved: %s", output_path.name)
             break
 
         if returncode == 0:
-            log.info("✔  Segment complete: %s", output_path.name)
             time.sleep(1)   # brief pause before starting the next segment
         else:
             log.warning(
@@ -478,6 +559,8 @@ def record_loop(output_dir: Path, use_schedule: bool, segment_mins: int = 0) -> 
             )
             time.sleep(RECONNECT_DELAY)
 
+    if overlap_thread:
+        overlap_thread.join(timeout=30)
     log.info("Recorder stopped.")
 
 # ── Entry Point ───────────────────────────────────────────────────────────────
