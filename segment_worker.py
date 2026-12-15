@@ -52,7 +52,7 @@ LOG_FILE = HERE / "logs" / "segment_worker.log"
 LOCK_FILE = Path("/tmp/segment_worker.lock")
 ARCHIVE_SHOW_ID = "497"          # The Ticket Archive
 THRESHOLD = 0.8                  # same bar adfree_feed.py uses for "ads are really gone"
-NAME_WINDOW = 90.0               # seconds at the start of a part searched for a segment intro
+NAME_WINDOW = 150.0              # seconds searched for a segment intro (ticker + promos can run ~75 s)
 MIN_PART_SECS = 60.0             # shorter parts (bumpers, show close) are skipped
 SETTLE_SECS = 300                # ignore files Dropbox touched in the last 5 min (still syncing)
 CENTRAL = ZoneInfo("America/Chicago")
@@ -91,6 +91,7 @@ SEGMENTS: list[tuple[str, list[str], list[str]]] = [
     ("Concert Calendar",      ["concert calendar"],                          ["The Hardline"]),
     ("Sturmcenter",           ["sturm center", "sturmcenter"],               ["The Hardline"]),
     ("Ham Radio",             ["ham radio"],                                 ["Work in Progress"]),
+    ("The Ramp",              ["the ramp"],                                  ["Work in Progress"]),
     ("WIP News",              ["wip news", "work in progress news"],         ["Work in Progress"]),
 ]
 
