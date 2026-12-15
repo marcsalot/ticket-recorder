@@ -237,7 +237,11 @@ def detect(rec: Path, args) -> tuple[list[tuple[float, float, str]], float, str,
     events: list[dict] = []
     if sidecar and sidecar.exists():
         header, end, events = load_sidecar(sidecar)
-        gaps = [r for r in read_jsonl(sidecar) if r.get("event") == "feed_error"]
+        # the cue feed closes when ffmpeg stops, which can log a feed_error at (or just after)
+        # the end line — that's teardown, not a gap in the recording
+        end_wall = end["wall"] if end else float("inf")
+        gaps = [r for r in read_jsonl(sidecar)
+                if r.get("event") == "feed_error" and r.get("wall", 0) < end_wall - 15]
         if gaps:
             WARNINGS.append(f"cue feed dropped {len(gaps)}x during recording — breaks may be missing")
     spans, source = [], "none"
