@@ -49,6 +49,9 @@ QUEUE_ROOT = Path("~/Dropbox/TheTicket/_Auto").expanduser()
 STATE_FILE = Path("~/.segment_worker_state.json").expanduser()
 LIBRARY_ROOT = Path("~/Dropbox/The Ticket").expanduser()
 SEGMENT_MAP_FILE = HERE / "segment_map.json"   # part number → segment, per show (+ dated overrides)
+ADFREE_MOVE_AFTER_DAYS = 6       # VPS deletes its _Auto copy after 5 days
+PART_KEEP_DAYS = 30              # unused parts are deleted this long after processing
+DONE_STEPS = ("published", "scheduled", "review", "needs_name", "skipped")
 PUBLISH_DELAY = 24 * 3600        # approved segments publish 24 h after air
 FILL_INS_FILE = HERE / "fill_ins.json"   # [{"slot": "The Musers", "show": "Work in Progress", "from": "YYYYMMDD", "to": "YYYYMMDD"}]
 LOG_FILE = HERE / "logs" / "segment_worker.log"
@@ -375,7 +378,7 @@ def cmd_run(args) -> None:
             why = (f"ad-break confidence {part['confidence']:.2f}" if part["confidence"] < THRESHOLD
                    else "shorter than a minute" if part["length"] < MIN_PART_SECS else None)
             if why:
-                state[part["id"]] = {**part, "step": "skipped", "why": why}
+                state[part["id"]] = {**part, "step": "skipped", "why": why, "processed": time.time()}
                 save_state(state)
                 continue
         todo.append(item or dict(part))
@@ -383,6 +386,7 @@ def cmd_run(args) -> None:
             break
     if not todo:
         log("run finished: nothing new")
+        tidy()
         return
     for item in todo:
         air = datetime.fromisoformat(item["air"])
@@ -459,9 +463,54 @@ def cmd_run(args) -> None:
         except Exception as exc:          # noqa: BLE001
             item["error"] = str(exc)[:500]
             log(f"  ERROR naming {item['id']}: {exc}")
+        item.setdefault("processed", time.time())
         state[item["id"]] = item
         save_state(state)
     log(f"run finished: {len(todo)} part(s) handled")
+    tidy()
+
+
+def tidy(dry_run: bool = False) -> None:
+    """Dropbox housekeeping for the _Auto queue (rclone only ever adds files, never deletes).
+
+    - The ad-free show file moves to The Ticket/<Show>/Ad Free/ once the VPS has dropped its copy
+      (VPS keeps _Auto for 5 days; moving sooner would make rclone copy it right back).
+    - A recording's leftover folder (unused parts + their transcripts) is deleted PART_KEEP_DAYS
+      after its parts were processed. Approved segments were already moved to the show folder.
+    """
+    import shutil
+    state = load_state()
+    now = time.time()
+    for info_path in sorted(QUEUE_ROOT.glob("*/*/breaks.json")):
+        rec_dir = info_path.parent
+        try:
+            show, day = show_and_date(rec_dir.name)
+        except ValueError:
+            continue
+        age_days = (now - day.replace(tzinfo=CENTRAL).timestamp()) / 86400
+        joined = rec_dir / f"{rec_dir.name} (no ads).mp3"
+        if joined.exists() and age_days > ADFREE_MOVE_AFTER_DAYS:
+            dest_show = fill_in_for(show, day.strftime("%Y%m%d")) or show
+            dest = LIBRARY_ROOT / dest_show / "Ad Free" / joined.name
+            log(f"tidy: {'[dry-run] ' if dry_run else ''}move {joined.name} → {dest_show}/Ad Free/")
+            if not dry_run:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                joined.replace(dest)
+                chapters = rec_dir / "chapters.json"
+                if chapters.exists():
+                    chapters.replace(dest.with_name(f"{rec_dir.name} (no ads) chapters.json"))
+        parts = [v for k, v in state.items() if k.startswith(f"{show}/{rec_dir.name}/")]
+        processed = [v.get("processed") or v.get("published") for v in parts]
+        all_done = parts and all(v.get("step") in DONE_STEPS for v in parts)
+        last = max([t for t in processed if t] or [day.replace(tzinfo=CENTRAL).timestamp()])
+        if all_done and not joined.exists() and (now - last) / 86400 > PART_KEEP_DAYS:
+            log(f"tidy: {'[dry-run] ' if dry_run else ''}delete leftover parts in _Auto/{show}/{rec_dir.name}")
+            if not dry_run:
+                shutil.rmtree(rec_dir)
+
+
+def cmd_tidy(args) -> None:
+    tidy(args.dry_run)
 
 
 def cmd_status(args) -> None:
@@ -554,10 +603,12 @@ def main() -> None:
     ap2.add_argument("--tags")
     pb = sub.add_parser("publish")
     pb.add_argument("episode_ids", nargs="+")
+    td = sub.add_parser("tidy", help="move ad-free files to <Show>/Ad Free, delete old unused parts")
+    td.add_argument("--dry-run", "-n", action="store_true")
     k = sub.add_parser("skip")
     k.add_argument("episode_id")
     args = ap.parse_args()
-    {"run": cmd_run, "status": cmd_status, "pending": cmd_pending, "name": cmd_name, "approve": cmd_approve, "publish": cmd_publish, "skip": cmd_skip}[args.command](args)
+    {"run": cmd_run, "status": cmd_status, "pending": cmd_pending, "name": cmd_name, "approve": cmd_approve, "publish": cmd_publish, "skip": cmd_skip, "tidy": cmd_tidy}[args.command](args)
 
 
 if __name__ == "__main__":
