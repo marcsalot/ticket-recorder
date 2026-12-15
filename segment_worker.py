@@ -47,6 +47,9 @@ import segment_post as sp  # noqa: E402  (Transistor helpers, tag rules, env loa
 
 QUEUE_ROOT = Path("~/Dropbox/TheTicket/_Auto").expanduser()
 STATE_FILE = Path("~/.segment_worker_state.json").expanduser()
+LIBRARY_ROOT = Path("~/Dropbox/The Ticket").expanduser()
+SEGMENT_MAP_FILE = HERE / "segment_map.json"   # part number → segment, per show (+ dated overrides)
+PUBLISH_DELAY = 24 * 3600        # approved segments publish 24 h after air
 FILL_INS_FILE = HERE / "fill_ins.json"   # [{"slot": "The Musers", "show": "Work in Progress", "from": "YYYYMMDD", "to": "YYYYMMDD"}]
 LOG_FILE = HERE / "logs" / "segment_worker.log"
 LOCK_FILE = Path("/tmp/segment_worker.lock")
@@ -237,6 +240,66 @@ def publish_episode(key: str, item: dict) -> None:
     log(f"  ✓ published {item['episode_id']}: {item.get('title', '')}")
 
 
+def expand_title(short: str) -> str:
+    """Library short name → post title, using segment_post's aliases (Odeck → Observation Deck)."""
+    title = short
+    for pat, repl in sp.FILENAME_ALIASES.items():
+        title = re.sub(pat, repl, title, flags=re.IGNORECASE)
+    return title
+
+
+def file_to_library(item: dict, short: str) -> Path:
+    """Move the part and its transcripts to The Ticket/<Show>/ as '<Short> YYYYMMDD'."""
+    dest_dir = LIBRARY_ROOT / effective_show(item)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    base = f"{short} {item['day']}"
+    n = 1
+    while (dest_dir / f"{base}.mp3").exists() and str(dest_dir / f"{base}.mp3") != item["mp3"]:
+        n += 1
+        base = f"{short} {item['day']} {n}"
+    src = Path(item["mp3"])
+    for ext in (".mp3", ".txt", ".vtt"):
+        f = src.with_suffix(ext)
+        if f.exists():
+            f.replace(dest_dir / f"{base}{ext}")
+    item["mp3"] = str(dest_dir / f"{base}.mp3")
+    log(f"  filed → {dest_dir.name}/{base}.mp3 (+ transcripts)")
+    return dest_dir / f"{base}.mp3"
+
+
+def schedule_episode(key: str, item: dict) -> None:
+    """Publish PUBLISH_DELAY after air time (or now, if that has already passed)."""
+    air = datetime.fromisoformat(item["air"])
+    when = max(air.timestamp() + PUBLISH_DELAY, time.time() + 120)
+    at = datetime.fromtimestamp(when, timezone.utc)
+    sp.t_patch(f"/episodes/{item['episode_id']}/publish", key, {
+        "episode[status]": "scheduled", "episode[published_at]": at.strftime("%Y-%m-%d %H:%M:%S")})
+    item.update(step="scheduled", publish_at=at.isoformat())
+    log(f"  scheduled {item['episode_id']} for {at.astimezone(CENTRAL):%a %m/%d %I:%M %p} CT")
+
+
+def approve(key: str, item: dict, short: str, extra_tags: list[str]) -> None:
+    """Approved segment: usual title, scheduled 24 h after air, filed in the show folder."""
+    name_episode(key, item, expand_title(short), extra_tags)
+    schedule_episode(key, item)
+    file_to_library(item, short)
+
+
+def mapped_segment(item: dict) -> Optional[str]:
+    """Short segment name for this part number from segment_map.json (date overrides win)."""
+    if not SEGMENT_MAP_FILE.exists():
+        return None
+    m = json.loads(SEGMENT_MAP_FILE.read_text())
+    part = str(item["part"])
+    for o in m.get("overrides", []):
+        if o["slot"] == item["show"] and o["from"] <= item["day"] <= o["to"] and part in o["parts"]:
+            return o["parts"][part]
+    weekday = datetime.strptime(item["day"], "%Y%m%d").weekday()
+    if weekday < 5:
+        return m.get("weekday", {}).get(item["show"], {}).get(part)
+    return None
+
+
 # ── queue scan ──────────────────────────────────────────────────────────────────
 
 def scan(since: str) -> list[dict]:
@@ -302,7 +365,7 @@ def cmd_run(args) -> None:
     todo = []
     for part in scan(args.since):
         item = state.get(part["id"])
-        if item and item.get("step") in ("published", "review", "needs_name", "skipped"):
+        if item and item.get("step") in ("published", "scheduled", "review", "needs_name", "skipped"):
             continue
         if not part["ready"]:
             continue
@@ -359,15 +422,23 @@ def cmd_run(args) -> None:
                 state[item["id"]] = item
                 save_state(state)
 
-    # 3. Name what we can; everything stays a draft for review
+    # 3. Mapped parts are approved (scheduled +24 h, filed); others stay drafts for review
     for item in todo:
         if item.get("step") != "transcribed":
             continue
         vtt = Path(item["mp3"]).with_suffix(".vtt")
         try:
-            segment = detect_segment(effective_show(item), vtt_text_before(vtt, NAME_WINDOW))
-            if segment:
-                name_episode(key, item, segment, [])
+            short = mapped_segment(item)
+            segment = None if short else detect_segment(effective_show(item), vtt_text_before(vtt, NAME_WINDOW))
+            if short and short.lower().startswith("840 bit"):
+                # 840 bits are titled by character ("Fake Jerry"), which needs a listen/read
+                name_episode(key, item, expand_title(short), ["840 bit"])
+                item.update(step="needs_name", hint=f"{short}: needs the character name")
+                log(f"  {item['episode_id']}: mapped to {short}, needs the character name")
+            elif short:
+                approve(key, item, short, [])                 # Marcus's map = approved
+            elif segment:
+                name_episode(key, item, segment, [])          # detected, not mapped → review
                 if args.auto_publish:
                     publish_episode(key, item)
             else:
@@ -398,6 +469,7 @@ def cmd_pending(args) -> None:
     """Drafts awaiting a human: 'review' = auto-named, check it; 'needs_name' = no known intro."""
     for k, v in sorted(load_state().items(), key=lambda kv: kv[1].get("air", "")):
         if v.get("step") in ("review", "needs_name"):
+            hint = v.get("hint", "")
             txt = Path(v["mp3"]).with_suffix(".txt")
             print(f"{v['step']:<10}\t{v['episode_id']}\t{v['air'][:16]}\t{int(v['length'] // 60)} min\t"
                   f"{v.get('title', '')}\t{txt}")
@@ -418,6 +490,15 @@ def cmd_name(args) -> None:
     name_episode(key, item, args.segment, extra)
     if args.publish:
         publish_episode(key, item)
+    save_state(state)
+
+
+def cmd_approve(args) -> None:
+    """Name with the usual pattern, schedule 24 h after air, move file + transcripts to the show folder."""
+    state = load_state()
+    item = find_by_episode(state, args.episode_id)
+    extra = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    approve(api_key(), item, args.short_name, extra)
     save_state(state)
 
 
@@ -457,12 +538,16 @@ def main() -> None:
     n.add_argument("segment", help='e.g. "Observation Deck" or "Monty Gets in a Wreck"')
     n.add_argument("--tags", help="extra comma-separated tags")
     n.add_argument("--publish", action="store_true", help="also publish at its air time")
+    ap2 = sub.add_parser("approve", help="usual title, publish 24 h after air, file to show folder")
+    ap2.add_argument("episode_id")
+    ap2.add_argument("short_name", help='library name, e.g. "Odeck" or "Fake Jerry"')
+    ap2.add_argument("--tags")
     pb = sub.add_parser("publish")
     pb.add_argument("episode_ids", nargs="+")
     k = sub.add_parser("skip")
     k.add_argument("episode_id")
     args = ap.parse_args()
-    {"run": cmd_run, "status": cmd_status, "pending": cmd_pending, "name": cmd_name, "publish": cmd_publish, "skip": cmd_skip}[args.command](args)
+    {"run": cmd_run, "status": cmd_status, "pending": cmd_pending, "name": cmd_name, "approve": cmd_approve, "publish": cmd_publish, "skip": cmd_skip}[args.command](args)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+{
+  "_doc": "Part number (ad-free part from ad_breaks.py) -> library short name. Mapped parts are approved: titled with the usual pattern, scheduled to publish 24 h after air, and filed in ~/Dropbox/The Ticket/<Show>/. '840 bit...' entries wait for the character name. Overrides (slot + date range) win over the weekday map.",
+  "weekday": {
+    "The Musers": {"2": "Odeck", "3": "840 bit replay", "5": "Muse in the News", "9": "840 bit"}
+  },
+  "overrides": [
+    {"slot": "The Musers", "from": "20261214", "to": "20261219", "note": "WIP filling in",
+     "parts": {"3": "The Ramp", "6": "Keep Stumpin"}}
+  ]
+}
