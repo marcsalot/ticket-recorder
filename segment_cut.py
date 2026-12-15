@@ -70,7 +70,8 @@ def _transcribe_default(seg: dict) -> bool:
 SEGMENTS: dict[str, dict] = {
     "wtds": {
         "name": "WTDS",
-        "show": "The Hardline",            # folder for output + which recordings to scan
+        "show": "The Hardline",            # which recordings to scan (stays The Hardline)
+        "folder": "WTDS",                 # output folder (own top-level dir, not show-specific)
         "start": HERE / "stings" / "wtds_start.mp3",
         "end":   HERE / "stings" / "wtds_end.mp3",
         "min_minutes": 3,
@@ -334,7 +335,7 @@ def main() -> None:
 
     if not files:
         sys.exit(f"No recordings found for '{seg['show']}' in {RECORDINGS}")
-    outdir = args.outdir or TICKET / seg["show"]
+    outdir = args.outdir or TICKET / seg.get("folder", seg["show"])
 
     if do_transcribe and not args.dry_run:
         print(f"   Transcription: ON (model={args.transcribe_model})")

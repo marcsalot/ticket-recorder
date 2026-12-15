@@ -62,7 +62,8 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "Trifecta Intro":   [("The Hardline/Trifecta 20261203.mp3",              0,    7)],  # 0:00-0:07 segment jingle confirmed 12/5/26
     "Friday Fun Intro":  [("The Hardline/Friday Fun 20261204.mp3",             0,   12)],  # 0:00-0:12 'I know you don't smoke weed' Friday movie quote confirmed 12/7/26
     "Peter Welpton":    [("The Hardline/CQH 20261124.mp3",                    10,  50),   # original enrollment
-                         ("The Hardline/Friday Fun 20261204.mp3",              37,  52)],  # 0:37-0:52 Miller Lite read confirmed 12/7/26
+                         ("The Hardline/Friday Fun 20261204.mp3",              37,  52),  # 0:37-0:52 Miller Lite read confirmed 12/7/26
+                         ("The Hardline/Concert Calendar 20261211.mp3",        47, 100)],  # 0:47-1:40 Concert Calendar intro confirmed 12/12/26
     "Da News Intro":    [("The Invasion/Da News 20261204.mp3",              12,   22)],  # 0:12-0:22 jingle voiceover confirmed 12/7/26
     "Baldy":            [("The Invasion/Da News 20261204.mp3",              25,   28)],  # 0:25-0:28 'No, but he did wear an ascot' — short, expand when longer sample found
     "Cam Lafata":       [("The Sweet Spot/NIT Brake 20261204.mp3",         497, 504)],  # 8:17-8:24 confirmed by ear 12/7/26 — expand when longer sample found
@@ -77,9 +78,11 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
                          ("The Musers/Odeck 20261130.mp3",            0,  21),
                          ("The Musers/Touchdown Bros 20261201.mp3",   0,  17)],  # confirmed
     # Former hosts / guests
+    "Dan McDowell":     [("Bad Radio/Dans Wife, Sex & Jerry Sandusky 20111130.mp3", 209, 265)],  # 3:29-4:25 confirmed, before Sean Bass enters at 4:26
     "Norm Hitzges":     [("The Invasion/Boy Music 20261203.mp3",        0,  18)],  # Mozart quote opener confirmed 12/5/26 — short, expand when longer sample found
     # Invasion hosts
     "Donovan Lewis":    [("The Invasion/Birdhouse 20261118.mp3",     30,  81),
+                         ("The Invasion/Da News 20261208.mp3",          0,  43),  # Da News intro before Matt joins at 0:43
                          ("The Invasion/Boy Music 20261203.mp3",      197, 206)],  # 3:17-3:26, softer register confirmed by ear 12/5/26
     "Matt McClearin":   [("The Invasion/Boy Music 20261029.mp3",      35,  90),
                          ("The Invasion/White People Land 20261201.mp3", 334, 420)],
@@ -95,6 +98,15 @@ HOST_SOURCES: dict[str, list[tuple[str, float, float]]] = {
                          ("The Hardline/Snake Pit 20261202.mp3",        7.7,  9.3)],  # "frankel and frankel" confirmed
     "DJ":               [("The Hardline/WTDS 20261130.mp3",          200, 240),
                          ("The Hardline/Snake Pit 20261202.mp3",       32,  90)],   # confirmed by ear 12/4/26
+    "Mike Rhyner":      [("The Hardline/CQH 20101214.mp3",             21,  41),   # 0:21-0:41 confirmed by ear 12/14/26
+                         ("The Hardline/CQH 20101214.mp3",             46,  65)],  # 0:46-1:05 confirmed by ear 12/14/26
+    "Danny Balis":      [("The Hardline/Sadies Sleigh 20261208.mp3",  325, 347),   # 5:25-5:47 confirmed by ear 12/9/26
+                         ("The Hardline/Sadies Sleigh 20261208.mp3",  371, 382),  # 6:11-6:22 confirmed by ear 12/9/26
+                         ("The Hardline/CQH 20101214.mp3",             44,  65)],  # 0:44-1:05 confirmed 12/14/26 — older voice for Vault coverage
+    "Mino":             [("White Elephant/2026/Morning Show 20261209.mp3", 1312, 1372)],  # 21:52-22:52 confirmed by ear 12/10/26
+    # Cirque Du Sirois
+    "Mike Sirois":      [("Cirque Du Sirois/Ask a Cruise Ship Survivor 20120123.mp3",   0,  11)],  # 0:00-0:11 opening confirmed by ear 12/12/26 — short, expand with future episodes
+    "Cash Sirois":      [("Cirque Du Sirois/Ask a Cruise Ship Survivor 20120123.mp3",  11,  90)],  # 0:11-1:30 confirmed by ear 12/12/26 — improve with future episodes
 }
 
 # 840-bit character voices — full-file enrollment (end=0 means full file).
@@ -169,6 +181,9 @@ CHARACTER_SOURCES: dict[str, list[tuple[str, float, float]]] = {
     "Tony Amenjola":       [("The Musers/Touchdown Bros 20261201.mp3",  20, 200)],
     "Sal from South Philly": [("The Musers/Touchdown Bros 20261201.mp3", 298, 438)],
     # Jimmy enrollment TBD — voiced by Gordon Keith in character
+    # White Elephant recurring characters
+    "Fake Michael Dixon": [("White Elephant/2026/Morning Show 20261209.mp3",  105, 160)],  # 1:45-2:40 Ham as Fake Michael Dixon, confirmed 12/10/26
+    "Fake Bruce Levine": [("White Elephant/2026/Morning Show 20261209.mp3",  100, 150)],  # 1:40-2:30 Fake Bruce Levine confirmed 12/10/26
     # George Dunham characters
     "Fake Stephen Jones": [
         ("The Musers/2026-04-26_Fake Stephen Jones – The Musers 4.23.2026.mp3",     0, 0),

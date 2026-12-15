@@ -251,7 +251,7 @@ CONFIRMED_TAGS: set[str] = {
     "Gordon Keith", "George Dunham", "Craig Miller", "Corby Davidson", "Bob Sturm",
     "Dave Lane", "Donovan Lewis", "Matt McClearin", "Travis", "Sean Bass", "Mino", "Monty", "DJ",
     "Pat from Sales",
-    "Mike Rhyner", "Greg Williams", "Dan McDowell", "Tom Gribble",
+    "Mike Rhyner", "Greg Williams", "Dan McDowell", "Tom Gribble", "Danny Balis",
     # Segments
     "observation deck", "ebrake", "nit brake", "wtds", "snake pit", "hardline helpline",
     "trifecta", "Afternoon Jub", "Rent Free", "birdhouse", "am i the jerk", "boy music",
@@ -263,7 +263,8 @@ CONFIRMED_TAGS: set[str] = {
     "the rant revival", "c.u.n.t.", "fun time for the disabled", "sam gannon", "gordos corner",
     "fun with country music", "grapefest", "eye on", "craig goes to", "e-news",
     "concert calendar", "muse in the news", "scattershooting", "people say the darndest things",
-    "frank caliendo", "you're an ass if", "white people land", "ask a blank", "ticket songs",
+    "frank caliendo", "you're an ass if", "white people land", "da news",
+    "hardline bit",
     "Cirque du Sirois", "Talking Hard", "Gordo's Funhouse", "talking hard",
     # Characters (840-bit)
     "840 bit", "marge schwimdiddler", "ribby paultz", "generic youth minister",
@@ -284,7 +285,7 @@ CONFIRMED_TAGS: set[str] = {
     "fake luka", "fake greg olsen", "fake dusty may", "fake elon musk",
     "fake hockey show", "fake cooper flagg", "fake bruce bochy", "fake mark cuban",
     "fake nick saban", "fake marv albert", "fake kim mulkey",
-    "scoops callahan",
+    "scoops callahan", "fake tom hicks",
     "fake ken curry and brendan sorsby", "fake jay leno", "fake george oshea",
     "fake dan campbell", "fake elmo", "fake cristy cooper", "fake caitlyn clark",
     "fake chan and wade", "fake charles manson", "fake carlie irsay", "fake al pacino",
@@ -308,6 +309,7 @@ TRANSCRIPT_MAPPINGS: list[tuple[list[str], str]] = [
     (["fake elon", "fake elon musk"], "fake elon musk"),
     (["fake mike mccarthy", "fake mccarthy"], "fake mike mccarthy"),
     (["scoops callahan", "scoops calahan", r"\bscoops\b"], "scoops callahan"),
+    (["fake tom hicks"], "fake tom hicks"),
     (["gordos corner", "gordo's corner"], "gordos corner"),
     # Segment mentions in speech
     ([r"what.s the deal saturday", r"\bwtds\b"], "wtds"),
@@ -375,9 +377,8 @@ CHARACTER_ALIASES: dict[str, dict[str, str]] = {
     "pwf":                       {"George Dunham": "Moose"},
     # Marge Schwimdiddler
     "marge":                     {"Gordon Keith": "Marge Schwimdiddler"},
-    # Mushmouth Thomas: hosts speak as themselves AND do the character voice;
-    # no alias here — host profiles identify hosts-as-themselves, Mushmouth
-    # character profile identifies the disguised character voice.
+    # Fake Tom Hicks
+    "fake tom hicks":            {"Gordon Keith": "Fake Tom Hicks"},
 }
 
 

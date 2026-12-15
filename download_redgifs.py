@@ -22,10 +22,20 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
+import requests
 import redgifs
 from redgifs import Order
+from redgifs.errors import HTTPException as RedGIFsError
+
+
+def extract_collection_from_url(url: str) -> Optional[Tuple[str, str]]:
+    """Extract (username, collection_id) from a redgifs collection URL."""
+    match = re.search(r"redgifs\.com/users/([^/]+)/collections/([A-Za-z0-9]+)", url)
+    if match:
+        return match.group(1), match.group(2)
+    return None
 
 
 def extract_id_from_url(url: str) -> Optional[str]:
@@ -45,6 +55,72 @@ def extract_id_from_url(url: str) -> Optional[str]:
 def safe_filename(name: str) -> str:
     """Sanitize a string for use as a filename."""
     return re.sub(r'[^\w\-_. ]', '_', name)
+
+
+def download_by_collection(
+    api: redgifs.API,
+    username: str,
+    collection_id: str,
+    folder: Path,
+    quality: str,
+) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    total_downloaded = 0
+    page = 1
+
+    headers = api.http.headers
+    endpoint = f"https://api.redgifs.com/v2/users/{username}/collections/{collection_id}/gifs"
+
+    while True:
+        try:
+            r = requests.get(endpoint, headers=headers, params={"count": 80, "page": page})
+            r.raise_for_status()
+            data = r.json()
+        except Exception as e:
+            print(f"[ERROR] Failed to fetch collection page {page}: {e}")
+            break
+
+        gifs = data.get("gifs", [])
+        total_pages = data.get("pages", 1)
+        total = data.get("total", "?")
+
+        if not gifs:
+            break
+
+        print(f"Page {page}/{total_pages} — {len(gifs)} GIFs (total: {total})")
+
+        for gif in gifs:
+            gif_id = gif.get("id")
+            if not gif_id:
+                continue
+            dest = folder / f"{gif_id}.mp4"
+            if dest.exists():
+                print(f"  [EXISTS] {gif_id}")
+                continue
+            try:
+                # Fetch fresh signed URL via the library to avoid stale CDN links
+                fresh = api.get_gif(gif_id)
+                dl_url = fresh.urls.hd if quality == "hd" and fresh.urls.hd else fresh.urls.sd
+                if not dl_url:
+                    print(f"  [SKIP] No URL for {gif_id}")
+                    continue
+                print(f"  Downloading {gif_id}...", end=" ", flush=True)
+                api.download(dl_url, dest)
+                total_downloaded += 1
+                print(f"done ({total_downloaded} total)")
+            except (Exception, RedGIFsError) as e:
+                err = str(e)
+                if "410" in err or "Gone" in err or "GifDeleted" in err:
+                    print(f"  [DELETED] {gif_id} — skipping")
+                else:
+                    print(f"[ERROR] {gif_id}: {e}")
+            time.sleep(0.2)
+
+        if page >= total_pages:
+            break
+        page += 1
+
+    print(f"\nDownloaded {total_downloaded} GIFs from collection to {folder}")
 
 
 def download_by_urls(api: redgifs.API, urls: List[str], folder: Path, quality: str) -> None:
@@ -221,7 +297,13 @@ def main():
 
     try:
         if args.url:
-            download_by_urls(api, args.url, folder, args.quality)
+            # Auto-detect collection URLs within the --url list
+            if len(args.url) == 1 and extract_collection_from_url(args.url[0]):
+                username, collection_id = extract_collection_from_url(args.url[0])
+                print(f"Detected collection: {username}/{collection_id}")
+                download_by_collection(api, username, collection_id, folder, args.quality)
+            else:
+                download_by_urls(api, args.url, folder, args.quality)
         elif args.search:
             download_by_search(api, args.search, folder, args.quality, args.count, args.pages)
         elif args.user:

@@ -107,8 +107,8 @@ SHOW_DEFAULT_TAGS: dict[str, list[str]] = {
     "rant":               ["The Rant", "Rant", "Gordon Keith", "Dave Lane", "Corby Davidson", "KTCK"],
     "cirque du sirois":   ["Cirque Du Sirois", "Mike Sirois", "Cash Sirois", "KTCK"],
     "talking hard":       ["Talking Hard", "talking hard", "Gordon Keith", "KTCK"],
-    "gordos funhouse":    ["Gordo's Funhouse", "talking hard", "Gordon Keith", "KTCK"],
-    "gordo's funhouse":   ["Gordo's Funhouse", "talking hard", "Gordon Keith", "KTCK"],
+    "gordos funhouse":    ["Gordo's Funhouse", "gordo's funhouse", "Gordon Keith", "KTCK"],
+    "gordo's funhouse":   ["Gordo's Funhouse", "gordo's funhouse", "Gordon Keith", "KTCK"],
 }
 DEFAULT_TAGS = ["The Ticket", "KTCK"]
 
@@ -172,7 +172,8 @@ AUTO_TAG_RULES: list[tuple[list[str], list[str], list[str]]] = [
     (["7th heaven", "seventh heaven"],                      ["7th heaven", "840 bit"],               []),
     (["overqueefer"],                                       ["overqueefer", "840 bit"],              []),
     (["ask a blank"],                                       ["ask a blank"],                          []),
-    (["talking hard", "gordos funhouse", "gordo's funhouse"], ["talking hard"],                    []),
+    (["talking hard"],                                    ["talking hard"],                    []),
+    (["gordos funhouse", "gordo's funhouse"],               ["gordo's funhouse"],                 []),
     (["ticket songs"],                                      ["ticket songs"],                         []),
     (["fun with country music"],                            ["fun with country music"],              []),
     (["grapefest", "grape fest"],                           ["grapefest"],                           []),
