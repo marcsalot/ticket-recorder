@@ -50,6 +50,8 @@ STATE_FILE = Path("~/.segment_worker_state.json").expanduser()
 LIBRARY_ROOT = Path("~/Dropbox/The Ticket").expanduser()
 SEGMENT_MAP_FILE = HERE / "segment_map.json"   # part number → segment, per show (+ dated overrides)
 ADFREE_MOVE_AFTER_DAYS = 6       # VPS deletes its _Auto copy after 5 days
+ORIGINAL_KEEP_DAYS = 14          # recordings with ads, same as the VPS
+REGULAR_SHOWS = {"The Musers", "The Invasion", "The Sweet Spot", "The Hardline", "Work in Progress"}
 PART_KEEP_DAYS = 30              # unused parts are deleted this long after processing
 DONE_STEPS = ("published", "scheduled", "review", "needs_name", "skipped")
 PUBLISH_DELAY = 24 * 3600        # approved segments publish 24 h after air
@@ -387,6 +389,7 @@ def cmd_run(args) -> None:
     if not todo:
         log("run finished: nothing new")
         tidy()
+        tidy_originals()
         return
     for item in todo:
         air = datetime.fromisoformat(item["air"])
@@ -468,6 +471,7 @@ def cmd_run(args) -> None:
         save_state(state)
     log(f"run finished: {len(todo)} part(s) handled")
     tidy()
+    tidy_originals()
 
 
 def tidy(dry_run: bool = False) -> None:
@@ -509,8 +513,35 @@ def tidy(dry_run: bool = False) -> None:
                 shutil.rmtree(rec_dir)
 
 
+def tidy_originals(dry_run: bool = False) -> None:
+    """Delete regular-show recordings WITH ads from ~/Dropbox/TheTicket after ORIGINAL_KEEP_DAYS.
+
+    Matches the VPS (cleanup.py --days 14 --keep-special): only the scheduled shows are removed;
+    specials (games, all-day coverage, ...) are kept.
+    """
+    root = QUEUE_ROOT.parent
+    cutoff = (datetime.now(CENTRAL).date().toordinal() - ORIGINAL_KEEP_DAYS)
+    pats = [re.compile(r"^(?P<show>.+) (?P<d>\d{8})\.(mp3|aac)$"),
+            re.compile(r"^(?P<d>\d{4}-\d{2}-\d{2})_\d{4}_(?P<show>.+?)\.(cues\.jsonl|aac|mp3)$")]
+    for f in sorted(root.iterdir()):
+        if not f.is_file():
+            continue
+        for pat in pats:
+            m = pat.match(f.name)
+            if not m:
+                continue
+            show = m.group("show").replace("_", " ")
+            d = datetime.strptime(m.group("d").replace("-", ""), "%Y%m%d").date()
+            if show in REGULAR_SHOWS and d.toordinal() < cutoff:
+                log(f"tidy: {'[dry-run] ' if dry_run else ''}delete original {f.name}")
+                if not dry_run:
+                    f.unlink()
+            break
+
+
 def cmd_tidy(args) -> None:
     tidy(args.dry_run)
+    tidy_originals(args.dry_run)
 
 
 def cmd_status(args) -> None:
