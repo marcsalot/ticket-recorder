@@ -11,6 +11,12 @@
         "draft": true,
         "note": "no fixed segment; Claude titles it from the transcript, stays a draft"
       },
+      "8": {
+        "name": null,
+        "variable": true,
+        "draft": true,
+        "note": "no fixed segment; Claude titles it from the transcript, stays a draft"
+      },
       "9": "840 bit",
       "10": {
         "name": "Crosstalk",
