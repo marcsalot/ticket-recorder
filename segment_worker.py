@@ -429,8 +429,16 @@ def cmd_run(args) -> None:
         vtt = Path(item["mp3"]).with_suffix(".vtt")
         try:
             short = mapped_segment(item)
+            draft_only = isinstance(short, dict) and short.get("draft")
+            if isinstance(short, dict):
+                short = short.get("name")
             segment = None if short else detect_segment(effective_show(item), vtt_text_before(vtt, NAME_WINDOW))
-            if short and short.lower().startswith("840 bit"):
+            if short and draft_only:
+                # mapped, but only posted occasionally: name it, keep it a draft
+                name_episode(key, item, expand_title(short), [])
+                item["step"] = "review"
+                log(f"  {item['episode_id']}: {short} (draft by default)")
+            elif short and short.lower().startswith("840 bit"):
                 # 840 bits are titled by character ("Fake Jerry"), which needs a listen/read
                 name_episode(key, item, expand_title(short), ["840 bit"])
                 item.update(step="needs_name", hint=f"{short}: needs the character name")
