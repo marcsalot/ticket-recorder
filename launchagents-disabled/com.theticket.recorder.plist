@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.theticket.recorder</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/caffeinate</string>
+        <string>-i</string>
+        <string>/usr/bin/python3</string>
+        <string>-u</string>
+        <string>/Users/marcus/ticket-recorder/recorder.py</string>
+        <string>--output-dir</string>
+        <string>/Users/marcus/Dropbox/TheTicket</string>
+    </array>
+
+    <!-- Start automatically at login and keep running -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <!-- Wait 10 s before restarting after a crash -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- Redirect stdout/stderr to log files -->
+    <key>StandardOutPath</key>
+    <string>/Users/marcus/ticket-recorder/logs/recorder.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/marcus/ticket-recorder/logs/recorder.error.log</string>
+
+    <!-- Ensure Homebrew binaries (ffmpeg) are on PATH -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+
+    <!-- Run in the project directory so overrides.json is found -->
+    <key>WorkingDirectory</key>
+    <string>/Users/marcus/ticket-recorder</string>
+</dict>
+</plist>
