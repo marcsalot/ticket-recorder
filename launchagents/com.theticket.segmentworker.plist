@@ -5,7 +5,7 @@
   <key>Label</key><string>com.theticket.segmentworker</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
+    <string>/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python</string>
     <string>-u</string>
     <string>/Users/marcus/Dropbox/Projects/ticket-recorder/segment_worker.py</string>
     <string>run</string>

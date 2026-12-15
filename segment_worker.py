@@ -60,7 +60,7 @@ MIN_PART_SECS = 60.0             # shorter parts (bumpers, show close) are skipp
 SETTLE_SECS = 300                # ignore files Dropbox touched in the last 5 min (still syncing)
 CENTRAL = ZoneInfo("America/Chicago")
 _LOG_LOCK = threading.Lock()
-PYTHON = "/usr/bin/python3"      # the interpreter that has faster-whisper + pyannote
+PYTHON = sys.executable          # same interpreter as the worker (the one launchd has Full Disk Access for)
 
 # Known recurring segments: (title used in posts, phrases heard in the intro, shows it airs on).
 # Phrases are matched against normalized transcript text (lowercase, no punctuation/hyphens).
