@@ -272,8 +272,10 @@ def schedule_episode(key: str, item: dict) -> None:
     air = datetime.fromisoformat(item["air"])
     when = max(air.timestamp() + PUBLISH_DELAY, time.time() + 120)
     at = datetime.fromtimestamp(when, timezone.utc)
+    # Transistor reads a *scheduled* published_at in the show's time zone (Central), not UTC
     sp.t_patch(f"/episodes/{item['episode_id']}/publish", key, {
-        "episode[status]": "scheduled", "episode[published_at]": at.strftime("%Y-%m-%d %H:%M:%S")})
+        "episode[status]": "scheduled",
+        "episode[published_at]": at.astimezone(CENTRAL).strftime("%Y-%m-%d %H:%M:%S")})
     item.update(step="scheduled", publish_at=at.isoformat())
     log(f"  scheduled {item['episode_id']} for {at.astimezone(CENTRAL):%a %m/%d %I:%M %p} CT")
 

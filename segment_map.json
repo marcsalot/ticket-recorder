@@ -5,6 +5,12 @@
       "2": "Odeck",
       "3": "840 bit replay",
       "5": "Muse in the News",
+      "7": {
+        "name": null,
+        "variable": true,
+        "draft": true,
+        "note": "no fixed segment; Claude titles it from the transcript, stays a draft"
+      },
       "9": "840 bit",
       "10": {
         "name": "Crosstalk",
