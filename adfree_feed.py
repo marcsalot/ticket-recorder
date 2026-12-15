@@ -11,6 +11,9 @@ Commands
   talking-hard          import new Talking Hard episodes from the remote gist feed (links expire, so
                         the feed is re-fetched every run); backs each MP3 up to Dropbox.
   status                show what's been posted / held
+  prune                 free VPS disk: delete part files of recordings already posted ad-free, and
+                        whole _Auto/<Show>/<recording> folders older than --keep-days (default 5).
+                        Also runs at the end of every `post`. Dropbox keeps its synced copies.
 
 Safety: loads all existing titles in the show first (no duplicates), paces API calls (Transistor allows
 10 requests / 10 s), and records progress per item in adfree_state.json so an interrupted or
@@ -58,6 +61,7 @@ TZ = ZoneInfo("America/Chicago")
 UTC = timezone.utc
 THRESHOLD = 0.8
 CUT_GRACE_HOURS = 3        # no ad_breaks output after this long → post the original with ads
+AUTO_KEEP_DAYS = 5         # _Auto folders older than this are deleted from the VPS
 
 TALKING_HARD_FEED = ("https://gist.githubusercontent.com/ws9775/02766b47a858a02b78e49adc5ca2ad65"
                      "/raw/feed_remote_925.xml")
@@ -314,6 +318,41 @@ def cmd_post(t: Transistor, args) -> None:
         item["mode"] = d["mode"]
         publish_episode(t, state, key, item, d["file"], title, desc, air_time(rec, d["info"]))
         existing[title] = item.get("episode_id", "")
+    cmd_prune(t, args)
+
+
+# ── prune (VPS disk) ──────────────────────────────────────────────────────────
+
+def cmd_prune(t, args) -> None:
+    """Delete part files once posted ad-free; delete whole _Auto folders past AUTO_KEEP_DAYS."""
+    import shutil
+    auto = RECORDINGS / "_Auto"
+    if not auto.is_dir():
+        return
+    keep_days = getattr(args, "keep_days", AUTO_KEEP_DAYS)
+    # parts go once posted ad-free AND at least an hour ago, so the */15 rclone sync has copied
+    # them to Dropbox first
+    posted = {k[4:] for k, v in load_state()["items"].items()
+              if k.startswith("rec:") and v.get("step") == "published" and v.get("mode") == "ad_free"
+              and time.time() - max(v.get("posted", 0), v.get("upgraded", 0)) > 3600}
+    freed, cutoff = 0, time.time() - keep_days * 86400
+    for d in auto.glob("*/*"):
+        if not d.is_dir():
+            continue
+        marker = d / "breaks.json" if (d / "breaks.json").exists() else d
+        if marker.stat().st_mtime < cutoff:
+            size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+            if not getattr(args, "dry_run", False):
+                shutil.rmtree(d)
+            freed += size
+            log(f"prune: removed {d.relative_to(auto)} ({size / 1_048_576:.0f} MB, > {keep_days} days)")
+        elif d.name in posted:
+            for f in d.glob(f"{d.name} part *"):
+                freed += f.stat().st_size
+                if not getattr(args, "dry_run", False):
+                    f.unlink()
+    if freed:
+        log(f"prune: freed {freed / 1_048_576:.0f} MB")
 
 
 # ── talking-hard (remote gist feed) ───────────────────────────────────────────
@@ -409,7 +448,10 @@ def cmd_status(t: Transistor | None, args) -> None:
 def main() -> None:
     global THRESHOLD
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["setup-show", "post", "talking-hard", "status", "fix-dates"])
+    ap.add_argument("command", choices=["setup-show", "post", "talking-hard", "status", "fix-dates",
+                                        "prune"])
+    ap.add_argument("--keep-days", type=float, default=AUTO_KEEP_DAYS,
+                    help="prune: delete _Auto folders older than this")
     ap.add_argument("--days", type=float, default=3, help="post: recordings this recent")
     ap.add_argument("--max", type=int, default=3, help="max uploads per run")
     ap.add_argument("--threshold", type=float, default=THRESHOLD,
@@ -420,6 +462,8 @@ def main() -> None:
     THRESHOLD = args.threshold
     if args.command == "status":
         return cmd_status(None, args)
+    if args.command == "prune":
+        return cmd_prune(None, args)
     t = Transistor(api_key())
     {"setup-show": cmd_setup_show, "post": cmd_post, "talking-hard": cmd_talking_hard,
      "fix-dates": cmd_fix_dates}[args.command](t, args)
