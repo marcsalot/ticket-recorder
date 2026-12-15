@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.theticket.segmentworker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-u</string>
+    <string>/Users/marcus/Dropbox/Projects/ticket-recorder/segment_worker.py</string>
+    <string>run</string>
+    <string>--workers</string>
+    <string>3</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/marcus/Dropbox/Projects/ticket-recorder</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/marcus/Dropbox/Projects/ticket-recorder/logs/segment_worker.launchd.log</string>
+  <key>StandardErrorPath</key><string>/Users/marcus/Dropbox/Projects/ticket-recorder/logs/segment_worker.launchd.log</string>
+</dict>
+</plist>

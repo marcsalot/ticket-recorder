@@ -36,6 +36,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -45,6 +47,7 @@ import segment_post as sp  # noqa: E402  (Transistor helpers, tag rules, env loa
 
 QUEUE_ROOT = Path("~/Dropbox/TheTicket/_Auto").expanduser()
 STATE_FILE = Path("~/.segment_worker_state.json").expanduser()
+FILL_INS_FILE = HERE / "fill_ins.json"   # [{"slot": "The Musers", "show": "Work in Progress", "from": "YYYYMMDD", "to": "YYYYMMDD"}]
 LOG_FILE = HERE / "logs" / "segment_worker.log"
 LOCK_FILE = Path("/tmp/segment_worker.lock")
 ARCHIVE_SHOW_ID = "497"          # The Ticket Archive
@@ -53,6 +56,7 @@ NAME_WINDOW = 90.0               # seconds at the start of a part searched for a
 MIN_PART_SECS = 60.0             # shorter parts (bumpers, show close) are skipped
 SETTLE_SECS = 300                # ignore files Dropbox touched in the last 5 min (still syncing)
 CENTRAL = ZoneInfo("America/Chicago")
+_LOG_LOCK = threading.Lock()
 PYTHON = "/usr/bin/python3"      # the interpreter that has faster-whisper + pyannote
 
 # Known recurring segments: (title used in posts, phrases heard in the intro, shows it airs on).
@@ -97,7 +101,7 @@ def log(msg: str) -> None:
     line = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {msg}"
     print(line, flush=True)
     LOG_FILE.parent.mkdir(exist_ok=True)
-    with LOG_FILE.open("a", encoding="utf-8") as fh:
+    with _LOG_LOCK, LOG_FILE.open("a", encoding="utf-8") as fh:
         fh.write(line + "\n")
 
 
@@ -162,6 +166,20 @@ def detect_segment(show: str, intro_text: str) -> Optional[str]:
     return None
 
 
+def fill_in_for(slot: str, day: str) -> Optional[str]:
+    """The show filling in for `slot` on YYYYMMDD `day`, per fill_ins.json, else None."""
+    if not FILL_INS_FILE.exists():
+        return None
+    for f in json.loads(FILL_INS_FILE.read_text()):
+        if f["slot"] == slot and f["from"] <= day <= f["to"]:
+            return f["show"]
+    return None
+
+
+def effective_show(item: dict) -> str:
+    return item.get("fill_in") or item["show"]
+
+
 def tags_for(show: str, title: str, air: datetime) -> list[str]:
     tags = sp.default_tags_for(show)
     add, remove = sp.auto_tags_for(title, title)
@@ -191,20 +209,31 @@ def current_keywords(key: str, ep_id: str) -> list[str]:
     return [k.strip() for k in (attrs.get("keywords") or "").split(",") if k.strip()]
 
 
-def name_and_publish(key: str, item: dict, segment: str, extra_tags: list[str]) -> None:
+def name_episode(key: str, item: dict, segment: str, extra_tags: list[str]) -> None:
+    """Retitle + retag the draft. It stays a draft (step 'review') until `publish`."""
     air = datetime.fromisoformat(item["air"])
-    title = f"{segment} - {item['show']} {date_label(air)}"
+    show = effective_show(item)
+    title = f"{segment} - {show} {date_label(air)}"
     tags = current_keywords(key, item["episode_id"])          # keep tags the transcriber added
-    for t in tags_for(item["show"], title, air) + extra_tags:
+    if item.get("fill_in"):                                   # fill-in week: drop the regular hosts' tags
+        regular = {t.lower() for t in sp.default_tags_for(item["show"])} - {"ktck"}
+        tags = [t for t in tags if t.lower() not in regular]
+    for t in tags_for(show, title, air) + extra_tags:
         if t.lower() not in {x.lower() for x in tags}:
             tags.append(t)
     sp.t_patch(f"/episodes/{item['episode_id']}", key, {
         "episode[title]": title, "episode[keywords]": ", ".join(tags)})
+    item.update(step="review", title=title, segment=segment)
+    log(f"  named {item['episode_id']}: {title}  (draft, awaiting review)")
+
+
+def publish_episode(key: str, item: dict) -> None:
+    air = datetime.fromisoformat(item["air"])
     sp.t_patch(f"/episodes/{item['episode_id']}/publish", key, {
         "episode[status]": "published",
         "episode[published_at]": air.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")})
-    item.update(step="published", title=title, segment=segment, published=time.time())
-    log(f"  ✓ published {item['episode_id']}: {title}")
+    item.update(step="published", published=time.time())
+    log(f"  ✓ published {item['episode_id']}: {item.get('title', '')}")
 
 
 # ── queue scan ──────────────────────────────────────────────────────────────────
@@ -228,6 +257,7 @@ def scan(since: str) -> list[dict]:
             mp3 = rec_dir / p["file"]
             found.append({
                 "id": f"{show}/{rec_dir.name}/{p['file']}", "show": show, "day": day.strftime("%Y%m%d"),
+                "fill_in": fill_in_for(show, day.strftime("%Y%m%d")),
                 "part": i, "mp3": str(mp3), "length": p["end"] - p["start"], "confidence": conf,
                 "air": (datetime.fromtimestamp(air_start + p["start"], CENTRAL) if air_start
                         else day.replace(tzinfo=CENTRAL)).isoformat(),
@@ -239,6 +269,24 @@ def scan(since: str) -> list[dict]:
 
 # ── commands ────────────────────────────────────────────────────────────────────
 
+def transcribe(item: dict, model: str) -> tuple[dict, Optional[str]]:
+    """Run ticket_transcribe.py on one part (called from worker threads). Returns (item, error)."""
+    mp3 = Path(item["mp3"])
+    vtt = mp3.with_suffix(".vtt")
+    cmd = [PYTHON, "-W", "ignore", str(HERE / "ticket_transcribe.py"), str(mp3),
+           "--episode-id", item["episode_id"], "--model", model, "--no-review"]
+    if vtt.exists():
+        cmd.append("--use-existing")
+    t0 = time.time()
+    r = subprocess.run(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    with _LOG_LOCK, (LOG_FILE.parent / "segment_worker_transcribe.log").open("a") as fh:
+        fh.write(r.stdout)
+    if r.returncode != 0 or not vtt.exists():
+        return item, f"transcription failed (exit {r.returncode}); see segment_worker_transcribe.log"
+    log(f"  transcribed {item['episode_id']} in {time.time() - t0:.0f}s  ({Path(item['mp3']).name})")
+    return item, None
+
+
 def cmd_run(args) -> None:
     lock = LOCK_FILE.open("w")
     try:
@@ -248,69 +296,90 @@ def cmd_run(args) -> None:
         return
     key = api_key()
     state = load_state()
-    done = 0
+
+    # Which parts need work this run
+    todo = []
     for part in scan(args.since):
         item = state.get(part["id"])
-        if item and item.get("step") in ("published", "needs_name", "skipped"):
+        if item and item.get("step") in ("published", "review", "needs_name", "skipped"):
             continue
         if not part["ready"]:
             continue
         if item is None:
-            if part["confidence"] < THRESHOLD:
-                state[part["id"]] = {**part, "step": "skipped", "why": f"ad-break confidence {part['confidence']:.2f}"}
+            why = (f"ad-break confidence {part['confidence']:.2f}" if part["confidence"] < THRESHOLD
+                   else "shorter than a minute" if part["length"] < MIN_PART_SECS else None)
+            if why:
+                state[part["id"]] = {**part, "step": "skipped", "why": why}
                 save_state(state)
                 continue
-            if part["length"] < MIN_PART_SECS:
-                state[part["id"]] = {**part, "step": "skipped", "why": "shorter than a minute"}
-                save_state(state)
-                continue
-        if args.limit and done >= args.limit:
+        todo.append(item or dict(part))
+        if args.limit and len(todo) >= args.limit:
             break
-        item = item or dict(part)
-        mp3 = Path(item["mp3"])
+    if not todo:
+        log("run finished: nothing new")
+        return
+    for item in todo:
         air = datetime.fromisoformat(item["air"])
-        log(f"{item['id']}  (aired {air:%a %m/%d %I:%M %p})")
-        if args.dry_run:
-            log("  [dry-run] would post draft, transcribe, and name")
-            done += 1
+        log(f"{item['id']}  (aired {air:%a %m/%d %I:%M %p})" + (f"  fill-in: {item['fill_in']}" if item.get("fill_in") else ""))
+    if args.dry_run:
+        log(f"[dry-run] would post {len(todo)} draft(s), transcribe with {args.workers} worker(s), and name them")
+        return
+
+    # 1. Post drafts one at a time (Transistor rate limit)
+    for item in todo:
+        if item.get("episode_id"):
             continue
+        air = datetime.fromisoformat(item["air"])
+        show = effective_show(item)
+        title = f"Part {item['part']:02d} - {show} {date_label(air)}"
         try:
-            if not item.get("episode_id"):
-                title = f"Part {item['part']:02d} - {item['show']} {date_label(air)}"
-                item["episode_id"] = post_draft(key, mp3, title, tags_for(item["show"], title, air))
-                item["step"] = "draft"
-                state[item["id"]] = item
-                save_state(state)
-                log(f"  draft {item['episode_id']}: {title}")
-            vtt = mp3.with_suffix(".vtt")
-            if item["step"] == "draft" and not args.no_transcribe:
-                cmd = [PYTHON, "-W", "ignore", str(HERE / "ticket_transcribe.py"), str(mp3),
-                       "--episode-id", item["episode_id"], "--model", args.model, "--no-review"]
-                if vtt.exists():
-                    cmd.append("--use-existing")
-                r = subprocess.run(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                (LOG_FILE.parent / "segment_worker_transcribe.log").open("a").write(r.stdout)
-                if r.returncode != 0 or not vtt.exists():
-                    raise RuntimeError(f"transcription failed (exit {r.returncode}); see segment_worker_transcribe.log")
-                item["step"] = "transcribed"
-                state[item["id"]] = item
-                save_state(state)
-            if item["step"] in ("draft", "transcribed"):
-                segment = detect_segment(item["show"], vtt_text_before(vtt, NAME_WINDOW)) if vtt.exists() else None
-                if segment:
-                    name_and_publish(key, item, segment, [])
-                else:
-                    item["step"] = "needs_name"
-                    log("  no known segment intro — left as a draft for naming")
-            state[item["id"]] = item
-            save_state(state)
-            done += 1
-        except Exception as exc:          # noqa: BLE001 — log and move on; retried next run
+            item["episode_id"] = post_draft(key, Path(item["mp3"]), title, tags_for(show, title, air))
+            item.update(step="draft", title=title)
+            log(f"  draft {item['episode_id']}: {title}")
+        except Exception as exc:          # noqa: BLE001 — retried next run
             item["error"] = str(exc)[:500]
-            state[item["id"]] = item
-            save_state(state)
-            log(f"  ERROR {exc}")
-    log(f"run finished: {done} part(s) processed")
+            log(f"  ERROR posting {item['id']}: {exc}")
+        state[item["id"]] = item
+        save_state(state)
+
+    # 2. Transcribe in parallel
+    pending = [i for i in todo if i.get("step") == "draft" and not args.no_transcribe]
+    if pending:
+        log(f"transcribing {len(pending)} part(s) with {args.workers} worker(s)")
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            for fut in as_completed([pool.submit(transcribe, i, args.model) for i in pending]):
+                item, err = fut.result()
+                if err:
+                    item["error"] = err
+                    log(f"  ERROR {item['id']}: {err}")
+                else:
+                    item.pop("error", None)
+                    item["step"] = "transcribed"
+                state[item["id"]] = item
+                save_state(state)
+
+    # 3. Name what we can; everything stays a draft for review
+    for item in todo:
+        if item.get("step") != "transcribed":
+            continue
+        vtt = Path(item["mp3"]).with_suffix(".vtt")
+        try:
+            segment = detect_segment(effective_show(item), vtt_text_before(vtt, NAME_WINDOW))
+            if segment:
+                name_episode(key, item, segment, [])
+                if args.auto_publish:
+                    publish_episode(key, item)
+            else:
+                if item.get("fill_in"):
+                    name_episode(key, item, f"Part {item['part']:02d}", [])   # swap to fill-in tags
+                item["step"] = "needs_name"
+                log(f"  {item['episode_id']}: no known segment intro, needs a name")
+        except Exception as exc:          # noqa: BLE001
+            item["error"] = str(exc)[:500]
+            log(f"  ERROR naming {item['id']}: {exc}")
+        state[item["id"]] = item
+        save_state(state)
+    log(f"run finished: {len(todo)} part(s) handled")
 
 
 def cmd_status(args) -> None:
@@ -325,10 +394,12 @@ def cmd_status(args) -> None:
 
 
 def cmd_pending(args) -> None:
+    """Drafts awaiting a human: 'review' = auto-named, check it; 'needs_name' = no known intro."""
     for k, v in sorted(load_state().items(), key=lambda kv: kv[1].get("air", "")):
-        if v.get("step") == "needs_name":
+        if v.get("step") in ("review", "needs_name"):
             txt = Path(v["mp3"]).with_suffix(".txt")
-            print(f"{v['episode_id']}\t{v['show']}\t{v['air'][:16]}\t{int(v['length'] // 60)} min\t{txt}")
+            print(f"{v['step']:<10}\t{v['episode_id']}\t{v['air'][:16]}\t{int(v['length'] // 60)} min\t"
+                  f"{v.get('title', '')}\t{txt}")
 
 
 def find_by_episode(state: dict, ep_id: str) -> dict:
@@ -342,8 +413,20 @@ def cmd_name(args) -> None:
     state = load_state()
     item = find_by_episode(state, args.episode_id)
     extra = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
-    name_and_publish(api_key(), item, args.segment, extra)
+    key = api_key()
+    name_episode(key, item, args.segment, extra)
+    if args.publish:
+        publish_episode(key, item)
     save_state(state)
+
+
+def cmd_publish(args) -> None:
+    state = load_state()
+    key = api_key()
+    for ep in args.episode_ids:
+        item = find_by_episode(state, ep)
+        publish_episode(key, item)
+        save_state(state)
 
 
 def cmd_skip(args) -> None:
@@ -363,6 +446,8 @@ def main() -> None:
     r.add_argument("--model", default="small")
     r.add_argument("--dry-run", "-n", action="store_true")
     r.add_argument("--no-transcribe", action="store_true")
+    r.add_argument("--workers", type=int, default=3, help="parts transcribed in parallel (default 3)")
+    r.add_argument("--auto-publish", action="store_true", help="publish auto-named parts (off: drafts for review)")
     s = sub.add_parser("status")
     s.add_argument("--since", default="20261215")
     sub.add_parser("pending")
@@ -370,10 +455,13 @@ def main() -> None:
     n.add_argument("episode_id")
     n.add_argument("segment", help='e.g. "Observation Deck" or "Monty Gets in a Wreck"')
     n.add_argument("--tags", help="extra comma-separated tags")
+    n.add_argument("--publish", action="store_true", help="also publish at its air time")
+    pb = sub.add_parser("publish")
+    pb.add_argument("episode_ids", nargs="+")
     k = sub.add_parser("skip")
     k.add_argument("episode_id")
     args = ap.parse_args()
-    {"run": cmd_run, "status": cmd_status, "pending": cmd_pending, "name": cmd_name, "skip": cmd_skip}[args.command](args)
+    {"run": cmd_run, "status": cmd_status, "pending": cmd_pending, "name": cmd_name, "publish": cmd_publish, "skip": cmd_skip}[args.command](args)
 
 
 if __name__ == "__main__":
