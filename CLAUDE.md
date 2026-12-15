@@ -100,7 +100,8 @@ Steps: Whisper transcription → pyannote diarization → voice profile matching
 
 Flags:
 - `--no-diarize` — skip speaker ID (faster)
-- `--no-summary` — skip Claude summary
+- `--no-summary` — skip the summary step entirely
+- `--api-summary` — write the summary via the Anthropic API (costs money; OFF by default). By default no API is used: the episode is queued in `logs/summaries_pending.tsv` and Claude writes the summary in-session, then patches Transistor's description.
 - `--no-transistor` — local only, don't patch Transistor
 - `--use-existing` — skip transcription/diarization, upload existing .vtt and generate summary
 - `--model small/medium/large-v3` — Whisper model size

@@ -191,6 +191,18 @@ Output (JSON only, no markdown):
   "new_suggestions": ["notable-ticket-relevant-thing"]
 }}"""
 
+def queue_pending_summary(ep_id, txt_path) -> None:
+    """Record an episode that still needs a Claude-written summary (no API use)."""
+    try:
+        log_dir = Path(__file__).resolve().parent / "logs"
+        log_dir.mkdir(exist_ok=True)
+        with open(log_dir / "summaries_pending.tsv", "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')}\t{ep_id or ''}\t{txt_path}\n")
+        print("  Summary skipped (no API); queued in logs/summaries_pending.tsv", flush=True)
+    except Exception as e:
+        print(f"  Could not queue pending summary: {e}", flush=True)
+
+
 def summarize_with_claude(transcript: str, existing_tags: list[str]) -> tuple[str, list[str], list[str]]:
     """Return (description, confirmed_tags_to_apply, new_suggestions).
     Only confirmed_tags_to_apply gets patched to Transistor.
@@ -806,6 +818,9 @@ def main():
     ap.add_argument("--dry-run", "-n", action="store_true", help="Don't write anything")
     ap.add_argument("--no-transistor", action="store_true", help="Skip Transistor patching")
     ap.add_argument("--no-summary", action="store_true", help="Skip Claude summarization")
+    ap.add_argument("--api-summary", action="store_true",
+                    help="Write the summary with the Anthropic API (costs money). Off by default: "
+                         "summaries are written by Claude in-session and the episode is queued in logs/summaries_pending.tsv")
     ap.add_argument("--no-diarize", action="store_true", help="Skip speaker diarization")
     ap.add_argument("--use-existing", action="store_true",
                     help="Use existing .vtt/.txt on disk — skip Whisper and diarization entirely. "
@@ -879,8 +894,10 @@ def main():
         if transcript_tags:
             print(f"  Tags from transcript: {transcript_tags}", flush=True)
         description, llm_confirmed, llm_suggestions = "", [], []
-        if not args.no_summary:
+        if not args.no_summary and args.api_summary:
             description, llm_confirmed, llm_suggestions = summarize_with_claude(plain, existing_tags + transcript_tags)
+        elif not args.no_summary:
+            queue_pending_summary(ep["id"] if ep else "", mp3.with_suffix(".txt"))
         all_new_tags = list(dict.fromkeys(transcript_tags + llm_confirmed))
         summary_html = summary_to_html(description) if description else ""
         transcript_text: Optional[str] = None
@@ -1020,8 +1037,10 @@ def main():
 
     # 6. Summarize
     description, llm_confirmed, llm_suggestions = "", [], []
-    if not args.no_summary:
+    if not args.no_summary and args.api_summary:
         description, llm_confirmed, llm_suggestions = summarize_with_claude(plain, existing_tags + transcript_tags)
+    elif not args.no_summary:
+        queue_pending_summary(ep["id"] if ep else "", mp3.with_suffix(".txt"))
 
     all_new_tags = list(dict.fromkeys(transcript_tags + llm_confirmed))  # dedup; suggestions NOT included
 
